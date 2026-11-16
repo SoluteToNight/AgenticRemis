@@ -456,3 +456,63 @@ def test_missing_opening_quote_blocks_archive_baseline(temp_archive_db, tmp_path
     assert result["code"] == "source_scan_failed"
     assert result["issues"][0]["code"] == "missing_opening_quote"
     assert temp_archive_db.connection.execute("SELECT COUNT(*) FROM source_versions").fetchone()[0] == 0
+
+
+def _write_pz_text(path: Path, content: str):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content.encode("utf-8"))
+
+
+def _pz_translation_project(tmp_path):
+    """Minimal Project Zomboid mod shape: mod.info plus a Translate/EN/*.txt resource."""
+    source = tmp_path / "source"
+    target = tmp_path / "target"
+    _write_pz_text(source / "common" / "mod.info", "id=pz.example\nname=PZ Example\n")
+    _write_pz_text(
+        source / "common" / "media" / "lua" / "shared" / "Translate" / "EN" / "UI_EN.txt",
+        'UI_EN = {\n    UI_One = "One",\n    UI_Two = "Two",\n}\n',
+    )
+    _write_pz_text(
+        target / "common" / "media" / "lua" / "shared" / "Translate" / "CH" / "UI_CH.txt",
+        'UI_CH = {\n    UI_One = "一",\n}\n',
+    )
+    _write_project_config(source, [str(target)])
+    return source
+
+
+def test_structured_game_id_scans_pz_txt_resources_through_resource_adapter(temp_archive_db, tmp_path):
+    source = _pz_translation_project(tmp_path)
+    service = TranslationArchiveService(am=temp_archive_db)
+
+    # Without a structured game_id the paradox walk only reads .yml/.yaml sources,
+    # so the same layout yields zero files and nothing is archived.
+    legacy = service.upload_project_translations("probe", "Probe", str(source), "en", game_id="")
+    assert legacy == {"status": "warning", "message": "No source files found to archive."}
+    assert temp_archive_db.connection.execute("SELECT COUNT(*) FROM source_versions").fetchone()[0] == 0
+
+    result = service.upload_project_translations(
+        "probe", "Probe", str(source), "en", game_id="project_zomboid"
+    )
+    assert result["status"] == "success"
+    assert result["match_count"] == 1
+    version_id = result["version_id"]
+
+    source_rows = temp_archive_db.connection.execute(
+        "SELECT entry_key, file_path FROM source_entries WHERE version_id = ? ORDER BY entry_key",
+        (version_id,),
+    ).fetchall()
+    assert [dict(row) for row in source_rows] == [
+        {"entry_key": "UI::UI_One", "file_path": "common/media/lua/shared/Translate/EN/UI_EN.txt"},
+        {"entry_key": "UI::UI_Two", "file_path": "common/media/lua/shared/Translate/EN/UI_EN.txt"},
+    ]
+
+    translated_rows = temp_archive_db.connection.execute(
+        "SELECT s.entry_key, t.translated_text FROM translated_entries t "
+        "JOIN source_entries s ON t.source_entry_id = s.source_entry_id "
+        "WHERE s.version_id = ? ORDER BY s.entry_key",
+        (version_id,),
+    ).fetchall()
+    assert [(row["entry_key"], row["translated_text"]) for row in translated_rows] == [
+        ("UI::UI_One", "一"),
+        ("UI::UI_Two", ""),
+    ]

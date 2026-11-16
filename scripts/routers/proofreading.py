@@ -51,6 +51,11 @@ async def _save_proofread_data(request: SaveProofreadingRequest):
             status_code=409,
             detail={"code": "proofreading_revision_conflict", "message": str(exc)},
         ) from exc
+    except ProofreadingDataError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message},
+        ) from exc
     if not result:
         raise HTTPException(status_code=500, detail="Failed to save proofreading data")
     return result if isinstance(result, dict) else {"status": "success"}

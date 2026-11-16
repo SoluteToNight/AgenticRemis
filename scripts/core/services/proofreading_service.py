@@ -666,6 +666,11 @@ class ProofreadingService:
 
         except ProofreadingConflictError:
             raise
+        except ProofreadingDataError:
+            # Business validation failures (entry key + concrete reason) must
+            # reach the caller; folding them into False would surface upstream
+            # as a reason-less save failure.
+            raise
         except Exception as e:
             logger.error(f"ProofreadingService: Save failed: {e}", exc_info=True)
             return False

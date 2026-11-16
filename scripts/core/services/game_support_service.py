@@ -16,6 +16,7 @@ def get_game_support(game_id: str) -> dict:
     formats = {
         "project_zomboid": ["Translate JSON string maps", "restricted literal Lua-table TXT"],
         "rimworld": ["Keyed", "DefInjected", "Strings", "known translatable Defs fields", "rulesStrings"],
+        "endless_sky": ["Indented .txt data trees (descriptions, dialogs, logs, phrases, news)"],
         "surviving_mars": [
             "ModItemLocTable CSV",
             "Independent translation-only Mod package with ModItemLocTable",
@@ -27,6 +28,8 @@ def get_game_support(game_id: str) -> dict:
                             "Hard-coded Lua strings and special media formats are not covered."],
         "rimworld": ["Unknown fields, inheritance, PatchOperation and conditional dependencies need review.",
                      "Assemblies and runtime-generated text are not executed or fully resolved."],
+        "endless_sky": ["Roots without registered translatable fields are preserved untouched and surfaced as unsupported.",
+                        "Phrase references, replace rules and commodity/stock data stay functional and are not translated."],
         "surviving_mars": [
             "Translation-only Mod packages reference the original Mod as a required dependency and include no source assets.",
             "FPK extraction supports the verified FLPK v1 profile; other profiles fail explicitly. Repacking, deployment and publishing are not implemented.",

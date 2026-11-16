@@ -155,6 +155,7 @@ def setup_app_routers():
         projects, project_watches, translation, translation_recovery, glossary, proofreading, docs, tools,
         neologism, validation, config, system, prompts,
         agent_workshop, agent, agent_incremental, agent_batch, agent_glossary_terminology, agent_localization_quality, agent_chinese_conversion,
+        agent_endless_sky,
         tasks,
         model_arena,
         archive_ab_review,
@@ -196,6 +197,7 @@ def setup_app_routers():
     app.include_router(agent_incremental.router)
     include_advanced_router(app, agent_batch.router)
     app.include_router(agent_glossary_terminology.router)
+    app.include_router(agent_endless_sky.router)
     include_advanced_router(app, agent_localization_quality.router)
     app.include_router(agent_chinese_conversion.router)
     app.include_router(tasks.router)
