@@ -156,6 +156,7 @@ def setup_app_routers():
         neologism, validation, config, system, prompts,
         agent_workshop, agent, agent_incremental, agent_batch, agent_glossary_terminology, agent_localization_quality, agent_chinese_conversion,
         agent_endless_sky,
+        agent_tm_reference,
         tasks,
         model_arena,
         archive_ab_review,
@@ -198,6 +199,7 @@ def setup_app_routers():
     include_advanced_router(app, agent_batch.router)
     app.include_router(agent_glossary_terminology.router)
     app.include_router(agent_endless_sky.router)
+    app.include_router(agent_tm_reference.router)
     include_advanced_router(app, agent_localization_quality.router)
     app.include_router(agent_chinese_conversion.router)
     app.include_router(tasks.router)
