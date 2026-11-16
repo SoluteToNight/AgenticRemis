@@ -6,6 +6,7 @@ from .contracts import GameAdapter
 ADAPTER_FACTORIES = {
     "project_zomboid": ("project_zomboid", "ProjectZomboidAdapter"),
     "rimworld": ("rimworld", "RimWorldAdapter"),
+    "endless_sky": ("endless_sky", "EndlessSkyAdapter"),
 }
 
 
@@ -40,7 +41,20 @@ def adapter_for_path(path: str | Path) -> GameAdapter | None:
             return resource_adapter("rimworld")
         if "defs" in parts and suffix == ".xml":
             return resource_adapter("rimworld")
+    # Endless Sky data trees live in a ``data`` source tree mirrored by the
+    # ``zh_cn`` translation tree. The claim itself runs the same root-structure
+    # probe ``discover`` uses (``_is_endless_sky_file``): a ``.txt`` under those
+    # folders is an ES resource only when its first content line starts a
+    # registered ES root, so an unrelated .txt stays interchange. Paths that do
+    # not exist on disk cannot be probed and keep the folder-shape claim.
+    if suffix == ".txt" and any(part in _ENDLESS_SKY_TREE_FOLDERS for part in parts):
+        endless_sky = resource_adapter("endless_sky")
+        if not candidate.is_file() or endless_sky._is_endless_sky_file(candidate):
+            return endless_sky
     return None
+
+
+_ENDLESS_SKY_TREE_FOLDERS = frozenset({"data", "zh_cn", "zh-cn"})
 
 
 def game_capabilities(game_id: str) -> dict:

@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import tempfile
+import time
 from pathlib import Path
 
 from .contracts import Document
@@ -15,6 +16,27 @@ from .registry import adapter_for_path, resource_adapter
 
 
 MANIFEST = ".remis-localization-manifest.json"
+
+# os.replace on Windows can transiently fail with PermissionError [WinError 5]
+# when the destination is momentarily held open by another concurrent writer
+# (two align runs on one project tree, an indexer, antivirus).  The replace
+# itself is atomic, so a short bounded retry preserves the single-writer
+# semantics without masking real failures; non-sharing-violation
+# PermissionErrors (POSIX, wrong target type, ACL problems) re-raise
+# immediately.
+_REPLACE_ATTEMPTS = 10
+_REPLACE_RETRY_DELAY = 0.01  # seconds, linear growth per attempt
+
+
+def _replace_temporary(temporary: str, path: Path) -> None:
+    for attempt in range(_REPLACE_ATTEMPTS):
+        try:
+            os.replace(temporary, path)
+            return
+        except PermissionError as exc:
+            if getattr(exc, "winerror", None) != 5 or attempt == _REPLACE_ATTEMPTS - 1:
+                raise
+            time.sleep(_REPLACE_RETRY_DELAY * (attempt + 1))
 
 
 def discover_files(root: str | Path, profile: dict, source_lang: dict) -> list[dict]:
@@ -95,7 +117,7 @@ def atomic_write(path: Path, text: str) -> None:
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, path)
+        _replace_temporary(temporary, path)
     finally:
         if temporary and os.path.exists(temporary):
             os.unlink(temporary)

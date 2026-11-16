@@ -234,6 +234,9 @@ PROJECTS_DB_PATH = REMIS_DB_PATH
 MODS_CACHE_DB_PATH = os.path.join(APP_DATA_DIR, "mods_cache.sqlite") # Keep separate? Yes, cache is cache.
 VANILLA_REFERENCE_DB_PATH = os.path.join(APP_DATA_DIR, "vanilla_reference.sqlite")
 TRANSLATION_PROGRESS_DB_PATH = os.path.join(APP_DATA_DIR, "translation_progress.sqlite")
+# Legacy translation-memory distilled reference (read-only reviewer context;
+# see core/services/tm_reference_service.py — never feeds the save chain)
+TM_REFERENCE_DB_PATH = os.path.join(APP_DATA_DIR, "tm_reference.sqlite")
 # The main glossary database
 DATABASE_PATH = REMIS_DB_PATH
 
@@ -308,6 +311,7 @@ class SupportedGame(str, Enum):
     SURVIVING_MARS = "surviving_mars"
     PROJECT_ZOMBOID = "project_zomboid"
     RIMWORLD = "rimworld"
+    ENDLESS_SKY = "endless_sky"
 
 GAME_ID_ALIASES = {
     # Victoria 3
@@ -347,7 +351,11 @@ GAME_ID_ALIASES = {
     "surviving mars": SupportedGame.SURVIVING_MARS.value,
     "surviving mars: relaunched": SupportedGame.SURVIVING_MARS.value,
     "project spark": SupportedGame.SURVIVING_MARS.value,
-    "7": SupportedGame.SURVIVING_MARS.value
+    "7": SupportedGame.SURVIVING_MARS.value,
+
+    # Endless Sky
+    "endless_sky": SupportedGame.ENDLESS_SKY.value,
+    "endless sky": SupportedGame.ENDLESS_SKY.value
 }
 
 # --- 保底格式提示模板 ---------------------------------------------

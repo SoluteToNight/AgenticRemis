@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from .output_records import output_record
+from .output_records import _cached_manifest, note_manifest_write, output_record
 from .workflow_bridge import MANIFEST, atomic_write
 
 
@@ -42,8 +42,16 @@ def acknowledge(path: Path, keys: list[str]) -> None:
     if root is None:
         return
     manifest_path = root / MANIFEST
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    # Cache-hit read: the save chain just read this manifest through
+    # output_record(), so re-parsing the whole package manifest (the Endless
+    # Sky one holds every file's record set) per acknowledged save is waste.
+    manifest = _cached_manifest(manifest_path)
+    if manifest is None:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     for entry in manifest["files"][path.resolve().relative_to(root).as_posix()].get("entries", []):
         if entry["key"] in keys:
             entry["needs_review"] = False
     atomic_write(manifest_path, json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+    # The write bumped the manifest's mtime; publish the freshly written dict
+    # so the next read hits the cache instead of re-parsing the JSON.
+    note_manifest_write(manifest_path, manifest)

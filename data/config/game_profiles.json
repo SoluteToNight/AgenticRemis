@@ -243,5 +243,20 @@
         "strip_pl_diacritics": false,
         "prompt_preset": "RIMWORLD",
         "format_adapter_id": "rimworld"
+    },
+    "10": {
+        "id": "endless_sky",
+        "name": "Endless Sky (无尽天空)",
+        "supported_language_keys": [
+            "1",
+            "2"
+        ],
+        "source_localization_folder": "data",
+        "official_localization_globs": [],
+        "protected_items": [],
+        "encoding": "utf-8",
+        "strip_pl_diacritics": false,
+        "prompt_preset": "ENDLESS_SKY",
+        "format_adapter_id": "endless_sky"
     }
 }
