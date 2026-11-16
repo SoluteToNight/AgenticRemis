@@ -38,6 +38,7 @@ from scripts.core.game_adapters.endless_sky_rules import (
     check_token_encoding,
     check_variables,
     check_whitespace_anomalies,
+    matched_glossary_terms,
     validate_document,
     validate_entry,
 )
@@ -238,6 +239,42 @@ def test_terminology_deviation_with_glossary_and_empty_glossary_skips():
     # Empty glossary data skips quietly, including through validate_entry.
     assert check_terminology(source, "你安装了跳跃引擎。", {}) == []
     assert validate_entry(make_entry(source), "任何译文。", glossary={}) == []
+
+
+def test_terminology_never_matches_inside_a_longer_word():
+    """Review §10.3: the shipped corpus was already correct; the rule was not.
+
+    These are the exact false positives the real project produced after M6.
+    """
+    assert check_terminology("Hail, captain!", "致意，船长！", {"Hai": "亥族"}) == []
+    assert check_terminology("Vijaat Ojniis Sieasej",
+                             "维贾特·奥尼伊斯·西阿塞吉", {"Vi": "维族"}) == []
+    assert check_terminology("Lunarium", "月影社", {"Luna": "月球"}) == []
+    assert check_terminology("before", "之前", {"ore": "矿石"}) == []
+    assert check_terminology("getting", "得到", {"tin": "锡"}) == []
+    # Hyphen and digit edges are boundaries; the term still matches there.
+    assert codes(check_terminology("Hai-Hai", "亥族-亥族", {"Hai": "亥族"})) == []
+    assert codes(check_terminology("(Hai)", "（海族）", {"Hai": "亥族"})) == ["es.term_deviation"]
+    assert codes(check_terminology("Hai2", "亥族", {"Hai": "亥族"})) == []
+
+
+def test_terminology_prefers_the_longest_glossary_match():
+    """``The Deep`` → 星渊 and ``Deep`` → 幽海星 coexist on purpose."""
+    glossary = {"The Deep": "星渊", "the Deep": "星渊", "Deep": "幽海星",
+                "Deep Security": "星渊安保"}
+    assert check_terminology("Take us to the Deep.", "带我们去星渊。", glossary) == []
+    assert check_terminology("A Deep Security captain.", "一名星渊安保舰长。",
+                             glossary) == []
+    # The standalone planet name is still checked.
+    findings = check_terminology("We reached Deep.", "我们抵达了星渊。", glossary)
+    assert [item.details_params["term"] for item in findings] == ["Deep"]
+    # A standalone mention next to a longer one is not swallowed.
+    both = check_terminology("Deep Security and Deep are different.",
+                             "星渊安保和星渊是两回事。", glossary)
+    assert [item.details_params["term"] for item in both] == ["Deep"]
+    # Longest-match priority only suppresses terms without their own occurrence.
+    assert matched_glossary_terms("the Deep", glossary) == ["the Deep"]
+    assert matched_glossary_terms("Deep", glossary) == ["Deep"]
 
 
 def test_whitespace_anomaly_kinds_and_negatives():

@@ -92,13 +92,15 @@ def _digest(value: Any) -> str:
 def _glossary_dep(source_text: str, glossary: Mapping[str, str]) -> str:
     """Digest of the glossary entries ``check_terminology`` consulted here.
 
-    The rule pairs every glossary term against ``source in term-source``
-    (``endless_sky_rules.check_terminology``), so this observation's
-    dependency is only the ``{term: rendering}`` subset whose term actually
-    occurs in the source text — a new unrelated glossary term must not
-    reopen the finding.  Empty term/rendering pairs are skipped exactly
-    like the rule does.  Deterministic (sorted); ``""`` when nothing
-    matches, which keeps the dep key out of the fingerprint.
+    The dependency is the ``{term: rendering}`` subset whose term occurs
+    anywhere in the source text — a deliberate superset of what the rule can
+    now report (whole-word matching plus longest-match priority,
+    ``endless_sky_rules.matched_glossary_terms``).  Keeping the superset means
+    narrowing the rule never rewrites a frozen observation fingerprint, and a
+    new unrelated glossary term still cannot reopen the finding.  Empty
+    term/rendering pairs are skipped exactly like the rule does.  Deterministic
+    (sorted); ``""`` when nothing matches, which keeps the dep key out of the
+    fingerprint.
     """
     subset = {term: rendering
               for term, rendering in sorted(glossary.items())

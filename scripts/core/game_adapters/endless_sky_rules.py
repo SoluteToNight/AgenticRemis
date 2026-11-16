@@ -33,9 +33,11 @@ Design constraints carried over from the review:
 """
 from __future__ import annotations
 
+import re
 from collections import Counter
 from dataclasses import dataclass
-from typing import Any, Dict, Iterable, List, Mapping, Optional
+from functools import lru_cache
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from scripts.utils.validation_results import ValidationLevel, ValidationResult
 
@@ -366,6 +368,68 @@ def check_english_status(source: str, target: str, declared_retained: Iterable[s
         text_sample=source)]
 
 
+@lru_cache(maxsize=16384)
+def _term_pattern(term: str) -> "re.Pattern[str]":
+    """Whole-word matcher for one glossary term (compiled once, reused).
+
+    A term only matches between non-alphanumeric boundaries, so ``Hai`` no
+    longer fires inside ``Hail`` and ``Luna`` no longer fires inside
+    ``Lunarium`` (review §10.3). The cache keeps the per-entry cost at one
+    substring probe per term: the pattern is only built once a term is known
+    to occur in the text.
+    """
+    return re.compile(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])")
+
+
+def _term_spans(source: str, term: str) -> List[Tuple[int, int]]:
+    return [match.span() for match in _term_pattern(term).finditer(source)]
+
+
+def _consumed_by_longer(term: str, spans: List[Tuple[int, int]],
+                        hits: Mapping[str, List[Tuple[int, int]]]) -> bool:
+    """True when every occurrence of ``term`` sits inside a longer matched term.
+
+    Review §10.3: the glossary deliberately holds both ``The Deep`` → 星渊 and
+    ``Deep`` → 幽海星 (also ``the Shroud`` / ``Shroud``, ``Lunarium`` / ``Luna``).
+    Longest-match priority is the pattern the legacy tooling settled on
+    (``术语库别名匹配问题.md``); a shorter term is only suppressed when all of
+    its occurrences are covered, so ``"Deep Security and Deep"`` still reports
+    the standalone ``Deep``.
+    """
+    longer_spans = [span
+                    for other, other_spans in hits.items()
+                    if len(other) > len(term) and term in other
+                    for span in other_spans]
+    if not longer_spans:
+        return False
+    return all(any(start >= outer_start and end <= outer_end
+                   for outer_start, outer_end in longer_spans)
+               for start, end in spans)
+
+
+def matched_glossary_terms(source: str,
+                           glossary: Optional[Mapping[str, str]] = ()) -> List[str]:
+    """Glossary terms that occur in ``source`` as whole words, longest match winning.
+
+    Returns terms in sorted order so findings stay deterministic. The scan
+    service keeps its own (wider) dependency digest on purpose: narrowing that
+    digest would change every frozen observation fingerprint.
+    """
+    if not source or not glossary:
+        return []
+    hits: Dict[str, List[Tuple[int, int]]] = {}
+    for term in sorted(glossary):
+        if not term or not glossary[term]:
+            continue
+        if term not in source:
+            continue
+        spans = _term_spans(source, term)
+        if spans:
+            hits[term] = spans
+    return [term for term in sorted(hits)
+            if not _consumed_by_longer(term, hits[term], hits)]
+
+
 def check_terminology(source: str, target: str, glossary: Optional[Mapping[str, str]] = (),
                       *, key: Optional[str] = None,
                       line_number: Optional[int] = None) -> List[EsValidationResult]:
@@ -373,22 +437,23 @@ def check_terminology(source: str, target: str, glossary: Optional[Mapping[str, 
 
     ``glossary`` maps an English term to its required translation. With an
     empty mapping the check skips quietly (storage comes in a later batch).
+    Matching is whole-word with longest-match priority
+    (``matched_glossary_terms``), never raw substring containment.
     """
     if not glossary:
         return []
     findings: List[EsValidationResult] = []
-    for term in sorted(glossary):
+    for term in matched_glossary_terms(source, glossary):
         expected = glossary[term]
-        if not term or not expected:
+        if expected in target:
             continue
-        if term in source and expected not in target:
-            findings.append(_finding(
-                CLASSIFICATION_QUALITY, "es.term_deviation",
-                f"Glossary term {term!r} appears in the source but its rendering "
-                f"{expected!r} is absent from the translation",
-                key=key, line_number=line_number,
-                params={"term": term, "expectedTranslation": expected},
-                text_sample=source))
+        findings.append(_finding(
+            CLASSIFICATION_QUALITY, "es.term_deviation",
+            f"Glossary term {term!r} appears in the source but its rendering "
+            f"{expected!r} is absent from the translation",
+            key=key, line_number=line_number,
+            params={"term": term, "expectedTranslation": expected},
+            text_sample=source))
     return findings
 
 
@@ -565,6 +630,7 @@ __all__ = [
     "check_missing_translation",
     "check_english_status",
     "check_terminology",
+    "matched_glossary_terms",
     "check_whitespace_anomalies",
     "check_source_changed",
     "check_insufficient_context",
