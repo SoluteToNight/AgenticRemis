@@ -526,3 +526,18 @@ def test_service_requires_injected_transport():
     with pytest.raises(EndlessSkyTranslationError) as excinfo:
         asyncio.run(service.run_translation_job("project", transport="not-callable"))
     assert excinfo.value.code == "es_translate_transport_unavailable"
+
+
+# ---------------------------------------------------------------------------
+# ⑧ 输出治理：源条目有意义的首尾空白必须镜像保留（否则 ES 对话/日志丢缩进）。
+# ---------------------------------------------------------------------------
+def test_normalize_translation_mirrors_source_edge_whitespace():
+    normalize = EndlessSkyTranslationService._normalize_translation
+    # 源以制表符缩进开头、以引号结尾 → 回复里的缩进不许被 strip() 吞掉。
+    assert normalize("\t“你好。”", "\t\"Hello.\"") == "\t你好。"
+    # 源以空格结尾（hail 拼接片段）→ 译文保留同一空格。
+    assert normalize("你逃不掉的 ", "Your attempt is futile; ") == "你逃不掉的 "
+    # 源没有边界空白 → 回复的包裹空白照旧去掉。
+    assert normalize("  入门  ", "Intro") == "入门"
+    # 包裹引号成对且源没有同样的成对引号 → 去掉引号，但源缩进仍保留。
+    assert normalize('"\t你好"', "\t\"Hello\"") == "\t你好"

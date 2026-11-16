@@ -607,14 +607,25 @@ class EndlessSkyTranslationService:
 
     @staticmethod
     def _normalize_translation(value: str, source: str) -> str:
-        """去包裹引号 / 首尾空白 (wrapper pair removed unless the source has it)."""
+        """去包裹引号 / 首尾空白，但保留源条目有意义的首尾空白。
+
+        ES 译文值内部的空白是内容的一部分：对话与日志行常以制表符缩进、
+        部分 hail 片段以空格结尾，供引擎原样拼接显示。``strip()`` 只用于
+        去掉模型回复的包裹噪声，源条目自带的边界空白必须镜像回来，否则
+        ``es.whitespace_anomaly``（预检=保存的同一规则组）会逐条记录却被
+        静默保存，显示上丢缩进。
+        """
         text = (value or "").strip()
         for left, right in _WRAPPER_QUOTES:
             if len(text) >= 2 and text.startswith(left) and text.endswith(right):
                 if not (source.startswith(left) and source.endswith(right)):
                     text = text[1:-1].strip()
                 break
-        return text
+        if not text:
+            return text
+        leading = source[: len(source) - len(source.lstrip())]
+        trailing = source[len(source.rstrip()):]
+        return leading + text + trailing
 
     # ------------------------------------------------------------------
     # ⑤ 受控保存 (per file, serial; failure contained to that file).
