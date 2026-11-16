@@ -33,7 +33,7 @@ const PROVIDER_GROUPS = {
     china: {
         title_key: 'api_group_china',
         icon: <IconBuildingSkyscraper size={20} />,
-        providers: ['qwen', 'deepseek', 'kimi', 'minimax', 'zhipu', 'siliconflow', 'modelscope']
+        providers: ['qwen', 'deepseek', 'kimi', 'minimax', 'zhipu', 'siliconflow', 'modelscope', 'whu']
     },
     local: {
         title_key: 'api_group_local',

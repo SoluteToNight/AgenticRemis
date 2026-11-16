@@ -29,6 +29,7 @@ TURNKEY_CLOUD_PROVIDER_IDS = [
     "minimax",
     "zhipu",
     "nvidia",
+    "whu",
 ]
 
 CLIENT_CONSTRUCTORS = [
@@ -411,3 +412,20 @@ def test_unknown_provider_fails_instead_of_falling_back_to_gemini():
             api_handler.get_handler("typo-provider")
 
     gemini.assert_not_called()
+
+
+def test_whu_maas_provider_declares_its_key_base_url_and_model():
+    config = API_PROVIDERS["whu"]
+    assert config["api_key_env"] == "WHU_API_KEY"
+    assert config["base_url"] == "https://maas.whu.edu.cn/v1"
+    assert config["default_model"] == "deepseek-flash"
+    assert config["default_model"] in config["available_models"]
+
+
+def test_whu_maas_provider_routes_to_the_openai_compatible_handler():
+    with patch.object(api_handler.OpenAIHandler, "__init__", return_value=None) as initializer:
+        handler = api_handler.get_handler("whu", model_name="deepseek-flash")
+
+    assert isinstance(handler, api_handler.OpenAIHandler)
+    initializer.assert_called_once_with("whu", model_id="deepseek-flash")
+

@@ -2264,6 +2264,7 @@
   "api_desc_nvidia": "Актуальные текстовые модели через API NVIDIA NIM",
   "api_desc_siliconflow": "Модели ИИ через SiliconFlow",
   "api_desc_modelscope": "Модели ИИ через ModelScope",
+  "api_desc_whu": "Точка доступа MaaS Уханьского университета (API, совместимый с OpenAI)",
   "api_desc_ollama": "Локальные модели Ollama, ключ API не требуется",
   "api_desc_lm_studio": "Подключение к локальному LM Studio (порт 1234)",
   "api_desc_vllm": "Подключение к локальному сервису vLLM (порт 8000)",

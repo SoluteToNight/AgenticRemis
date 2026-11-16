@@ -2201,6 +2201,7 @@
   "api_desc_nvidia": "Aktuelle Textmodelle über NVIDIA NIM APIs",
   "api_desc_siliconflow": "KI-Modelle über SiliconFlow",
   "api_desc_modelscope": "KI-Modelle über ModelScope",
+  "api_desc_whu": "MaaS-Endpunkt der Wuhan-Universität (OpenAI-kompatible Schnittstelle)",
   "api_desc_ollama": "Lokale Ollama-Modelle, kein API-Key erforderlich",
   "api_desc_lm_studio": "Verbindung zu lokalem LM Studio (Standard-Port 1234)",
   "api_desc_vllm": "Verbindung zu lokalem vLLM-Dienst (Standard-Port 8000)",

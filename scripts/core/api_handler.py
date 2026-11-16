@@ -28,6 +28,7 @@ OPENAI_COMPATIBLE_PROVIDER_IDS = {
     "kimi",
     "minimax",
     "zhipu",
+    "whu",
 }
 
 LOCAL_PROVIDER_IDS = {

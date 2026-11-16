@@ -2198,6 +2198,7 @@
   "api_desc_nvidia": "NVIDIA NIM API'leri üzerinden güncel metin modelleri",
   "api_desc_siliconflow": "SiliconFlow üzerinden Yapay Zeka Modelleri",
   "api_desc_modelscope": "ModelScope üzerinden Yapay Zeka Modelleri",
+  "api_desc_whu": "Wuhan Üniversitesi MaaS uç noktası (OpenAI uyumlu API)",
   "api_desc_ollama": "Yerel Ollama Modelleri, API Anahtarı gerekmez",
   "api_desc_lm_studio": "Yerel LM Studio'ya bağlan (Varsayılan Port 1234)",
   "api_desc_vllm": "Yerel vLLM Servisine bağlan (Varsayılan Port 8000)",

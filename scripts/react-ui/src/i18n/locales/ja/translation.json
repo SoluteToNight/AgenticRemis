@@ -2203,6 +2203,7 @@
   "api_desc_nvidia": "NVIDIA NIM API の現行テキストモデル",
   "api_desc_siliconflow": "SiliconFlow経由のAIモデル",
   "api_desc_modelscope": "ModelScope経由のAIモデル",
+  "api_desc_whu": "武漢大学 MaaS エンドポイント（OpenAI 互換 API）",
   "api_desc_ollama": "ローカルOllamaモデル（APIキー不要）",
   "api_desc_lm_studio": "ローカルのLM Studioに接続 (デフォルトポート 1234)",
   "api_desc_vllm": "ローカルのvLLMサービスに接続 (デフォルトポート 8000)",

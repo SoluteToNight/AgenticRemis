@@ -227,6 +227,16 @@
         "name": "ModelScope (魔搭)",
         "description_key": "api_desc_modelscope"
     },
+    "whu": {
+        "api_key_env": "WHU_API_KEY",
+        "base_url": "https://maas.whu.edu.cn/v1",
+        "default_model": "deepseek-flash",
+        "available_models": [
+            "deepseek-flash"
+        ],
+        "name": "WHU MaaS (武汉大学)",
+        "description_key": "api_desc_whu"
+    },
     "siliconflow": {
         "api_key_env": "SILICONFLOW_API_KEY",
         "base_url": "https://api.siliconflow.cn/v1",

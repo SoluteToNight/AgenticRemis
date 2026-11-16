@@ -2203,6 +2203,7 @@
   "api_desc_nvidia": "NVIDIA NIM API의 최신 텍스트 모델",
   "api_desc_siliconflow": "SiliconFlow를 통한 AI 모델",
   "api_desc_modelscope": "ModelScope를 통한 AI 모델",
+  "api_desc_whu": "우한대학교 MaaS 엔드포인트(OpenAI 호환 API)",
   "api_desc_ollama": "로컬 Ollama 모델, API 키 불필요",
   "api_desc_lm_studio": "로컬 LM Studio 연결 (기본 포트 1234)",
   "api_desc_vllm": "로컬 vLLM 서비스 연결 (기본 포트 8000)",
