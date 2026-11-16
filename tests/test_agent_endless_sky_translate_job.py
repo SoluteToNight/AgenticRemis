@@ -529,15 +529,43 @@ def test_service_requires_injected_transport():
 
 
 # ---------------------------------------------------------------------------
-# ⑧ 输出治理：源条目有意义的首尾空白必须镜像保留（否则 ES 对话/日志丢缩进）。
+# ⑧ 输出治理：源条目有意义的首尾空白与引号必须保留（否则 ES 对话丢缩进/引号）。
 # ---------------------------------------------------------------------------
 def test_normalize_translation_mirrors_source_edge_whitespace():
     normalize = EndlessSkyTranslationService._normalize_translation
-    # 源以制表符缩进开头、以引号结尾 → 回复里的缩进不许被 strip() 吞掉。
-    assert normalize("\t“你好。”", "\t\"Hello.\"") == "\t你好。"
     # 源以空格结尾（hail 拼接片段）→ 译文保留同一空格。
     assert normalize("你逃不掉的 ", "Your attempt is futile; ") == "你逃不掉的 "
     # 源没有边界空白 → 回复的包裹空白照旧去掉。
     assert normalize("  入门  ", "Intro") == "入门"
-    # 包裹引号成对且源没有同样的成对引号 → 去掉引号，但源缩进仍保留。
-    assert normalize('"\t你好"', "\t\"Hello\"") == "\t你好"
+    # 源以制表符缩进开头 → 回复里的缩进不许被 strip() 吞掉；引号对同时补齐。
+    assert normalize("\t“你好。”", "\t\"Hello.\"") == "\t“你好。”"
+
+
+def test_normalize_translation_keeps_the_quoted_dialogue_wrapper():
+    normalize = EndlessSkyTranslationService._normalize_translation
+    source = '\t"Hail, captain!"'
+    # 模型给了中文引号 → 原样保留，不重复包裹。
+    assert normalize("\t“致意，船长！”", source) == "\t“致意，船长！”"
+    # 模型没给引号 → 源是引用句，补一对中文引号。
+    assert normalize("致意，船长！", source) == "\t“致意，船长！”"
+    # 模型用了单引号/日式括号 → 归一到中文引号。
+    assert normalize("「致意，船长！」", source) == "\t“致意，船长！”"
+    # 不配对的回复 → 先清掉残留引号，保证恰好一对。
+    assert normalize("“致意，船长！", source) == "\t“致意，船长！”"
+    # 源不是引用句 → 回复的包裹引号仍按噪声去掉（既有行为）。
+    assert normalize("“入门”", "Intro") == "入门"
+    assert normalize('"\t你好"', "Intro") == "你好"
+    # 源用中文引号包裹时同样保留，且缩进一起镜像。
+    assert normalize("致意。", "\t“Hail.”") == "\t“致意。”"
+    # 引号内侧的空白是排版约定（占位符前的空格）→ 不许被吃掉。
+    assert normalize("\t“ <last> 舰长。”", source) == "\t“ <last> 舰长。”"
+
+
+def test_normalize_translation_does_not_nest_quotes_around_own_quotation():
+    normalize = EndlessSkyTranslationService._normalize_translation
+    source = '\t"She explained, \\"About a thousand years ago…\\""'
+    # 译文自己已经收尾在引号上（带叙述引子）→ 不再套外层，避免 “她解释道：“…”
+    assert normalize('她解释道：“大约一千年前。”', source) == '\t她解释道：“大约一千年前。”'
+    # 整句是一段引用、内部另有引用 → 保留外层那一对。
+    whole = '\t“我们可不是探险者，”她开始说道。“这是一个头衔。”'
+    assert normalize(whole, source) == whole

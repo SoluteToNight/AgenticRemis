@@ -76,6 +76,7 @@ from scripts.core.services.proofreading_service import (
     ProofreadingDataError,
 )
 from scripts.core.translation_input_encoding import encode_source_value
+from scripts.core.services.endless_sky_text_governance import normalize_translation
 
 # The injected model call: async ``prompt -> raw model text`` (review-batch
 # transport injection precedent; implementations wrap a Remis handler or a
@@ -83,11 +84,6 @@ from scripts.core.translation_input_encoding import encode_source_value
 Transport = Callable[[str], Awaitable[str]]
 
 EMPTY_SLOT_CODE = "es.suspected_missing_translation"
-
-# Quote pairs that may wrap a model reply.  The wrapper pair is removed only
-# when the source value itself does not start *and* end with the same pair —
-# dialogue legitimately keeps its quotes.
-_WRAPPER_QUOTES: Tuple[Tuple[str, str], ...] = (('"', '"'), ("\u201c", "\u201d"), ("`", "`"))
 
 _FENCE_OPEN = re.compile(r"^```[A-Za-z0-9_-]*[ \t]*\n?")
 _FENCE_CLOSE = re.compile(r"\n?```[ \t]*$")
@@ -607,25 +603,12 @@ class EndlessSkyTranslationService:
 
     @staticmethod
     def _normalize_translation(value: str, source: str) -> str:
-        """去包裹引号 / 首尾空白，但保留源条目有意义的首尾空白。
+        """去包裹引号 / 首尾空白，同时保留源条目有意义的引号与首尾空白。
 
-        ES 译文值内部的空白是内容的一部分：对话与日志行常以制表符缩进、
-        部分 hail 片段以空格结尾，供引擎原样拼接显示。``strip()`` 只用于
-        去掉模型回复的包裹噪声，源条目自带的边界空白必须镜像回来，否则
-        ``es.whitespace_anomaly``（预检=保存的同一规则组）会逐条记录却被
-        静默保存，显示上丢缩进。
+        规则实现见 :mod:scripts.core.services.endless_sky_text_governance
+        （源是引用句时补一对中文引号，源自带的首尾空白镜像回来）。
         """
-        text = (value or "").strip()
-        for left, right in _WRAPPER_QUOTES:
-            if len(text) >= 2 and text.startswith(left) and text.endswith(right):
-                if not (source.startswith(left) and source.endswith(right)):
-                    text = text[1:-1].strip()
-                break
-        if not text:
-            return text
-        leading = source[: len(source) - len(source.lstrip())]
-        trailing = source[len(source.rstrip()):]
-        return leading + text + trailing
+        return normalize_translation(value, source)
 
     # ------------------------------------------------------------------
     # ⑤ 受控保存 (per file, serial; failure contained to that file).
