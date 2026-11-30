@@ -47,7 +47,7 @@ See the existing [Agent quickstart](en/developer/agent-api-quickstart.md) and
 
 - Backend Agent/MCP, proofreading, adapters, archives and provider routing:
   351 passed, 5 skipped; the final archive/routing regression run passed 30
-  tests, including one new timestamp regression and 17 additional archive tests.
+  tests, including one new timestamp regression and 18 additional routing/archive tests.
 - Python compilation and the production architecture guard passed.
 - Frontend proofreading-session, editor, workflow and encoding tests:
   4 files, 17 tests passed. ESLint passed with 13 pre-existing warnings;
