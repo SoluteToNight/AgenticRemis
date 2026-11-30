@@ -664,7 +664,7 @@ class ProofreadingService:
                 "document_revision": _file_revision(target_file_path),
             }
 
-        except ProofreadingConflictError:
+        except (ProofreadingConflictError, ProofreadingDataError):
             raise
         except Exception as e:
             logger.error(f"ProofreadingService: Save failed: {e}", exc_info=True)

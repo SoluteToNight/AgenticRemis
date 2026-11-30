@@ -1,10 +1,44 @@
 """Read-only project discovery and capability projection for game adapters."""
 from __future__ import annotations
 
+import threading
 import uuid
 from pathlib import Path
 
 from .registry import adapter_for_path, game_capabilities, resource_adapter
+
+# Entry counts and per-document diagnostics keyed by each file's stat
+# signature.  Manifest discovery used to re-parse every source and translation
+# file on every build — and proofreading GET/save each rebuild the manifest —
+# so one large-project request paid a full-tree parse (O(tree) per request).
+# atomic_write() always lands a fresh mtime (temp file + replace), so any
+# controlled save invalidates its own entry; unchanged files stay cached
+# within the server process and the always-fresh semantics are unchanged.
+_ENTRY_INFO_CACHE: dict[str, tuple[tuple[int, int], dict]] = {}
+_ENTRY_INFO_LOCK = threading.Lock()
+
+
+def _entry_info(adapter, path: Path, metadata: dict | None) -> tuple[int, list]:
+    """(entry_count, diagnostics) for one file, re-parsed only when it changed."""
+    try:
+        key = str(path.resolve()).casefold()
+        stat = path.stat()
+        signature = (stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        key, signature = "", None
+    if signature is not None:
+        with _ENTRY_INFO_LOCK:
+            cached = _ENTRY_INFO_CACHE.get(key)
+        if cached is not None and cached[0] == signature:
+            info = cached[1]
+            return info["count"], list(info["diagnostics"])
+    document = adapter.parse(path, metadata)
+    info = {"count": len(document.entries),
+            "diagnostics": list(document.metadata.get("diagnostics", []))}
+    if signature is not None:
+        with _ENTRY_INFO_LOCK:
+            _ENTRY_INFO_CACHE[key] = (signature, info)
+    return info["count"], info["diagnostics"]
 
 
 def inspect_support(game_id: str, root: str, language: str = "en",
@@ -20,10 +54,11 @@ def inspect_support(game_id: str, root: str, language: str = "en",
         response["metadata"] = discovery.metadata
         for resource in discovery.resources:
             try:
-                document = adapter.parse(resource.path, {"source_root": root, **resource.metadata})
+                count, diagnostics = _entry_info(
+                    adapter, resource.path, {"source_root": root, **resource.metadata})
                 response["resources"].append({"path": str(resource.path),
-                                              "entry_count": len(document.entries)})
-                response["diagnostics"].extend(document.metadata.get("diagnostics", []))
+                                              "entry_count": count})
+                response["diagnostics"].extend(diagnostics)
             except (OSError, ValueError) as exc:
                 response["diagnostics"].append({"code": "resource_parse_error", "severity": "error",
                                                 "path": str(resource.path), "message": str(exc)})
@@ -56,7 +91,7 @@ def discover_manifest(project_id: str, source_path: str, translation_dirs: list[
                 continue
             seen.add(identity)
             try:
-                resources.append((path, "translation", len(adapter.parse(path).entries)))
+                resources.append((path, "translation", _entry_info(adapter, path, None)[0]))
             except (OSError, ValueError) as exc:
                 warnings.append({"code": "resource_parse_error", "path": str(path),
                                  "file_type": "translation", "message": str(exc)})

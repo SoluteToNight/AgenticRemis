@@ -1032,10 +1032,10 @@ class ProjectManager:
         logger.info(f"Starting upload_project_translations for project {project_id}")
         try:
             result = self.archive_service.upload_project_translations(
-                project_id=project_id,
-                project_name=project['name'],
+                project_id=project_id, project_name=project['name'],
                 source_path=project['source_path'],
-                source_lang_code=project.get('source_language', 'en')
+                source_lang_code=project.get('source_language', 'en'),
+                game_id=project.get('game_id') or '',
             )
         except Exception as e:
             logger.error(f"archive_service.upload_project_translations failed for project {project_id}: {e}")

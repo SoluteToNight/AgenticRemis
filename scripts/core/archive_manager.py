@@ -337,14 +337,14 @@ class ArchiveManager:
                 params.append(language)
             query += """
                 GROUP BY sv.version_id, sv.created_at
-                ORDER BY last_translation_at DESC, sv.created_at DESC, translated_count DESC, sv.version_id DESC
+                ORDER BY last_translation_at DESC, sv.created_at DESC, sv.version_id DESC, translated_count DESC
                 LIMIT 1
             """
             cursor.execute(query, tuple(params))
             return cursor.fetchone()
 
         cursor.execute(
-            "SELECT version_id, created_at FROM source_versions WHERE mod_id = ? ORDER BY created_at DESC LIMIT 1",
+            "SELECT version_id, created_at FROM source_versions WHERE mod_id = ? ORDER BY created_at DESC, version_id DESC LIMIT 1",
             (mod_id,),
         )
         return cursor.fetchone()

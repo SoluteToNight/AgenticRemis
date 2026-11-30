@@ -29,6 +29,10 @@ ENV/
 env/
 
 # IDE
+.venv/
+.serena/cache/
+.serena/memories/
+.codex/config.toml
 .vscode/
 .idea/
 *.swp
