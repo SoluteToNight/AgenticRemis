@@ -428,4 +428,3 @@ def test_whu_maas_provider_routes_to_the_openai_compatible_handler():
 
     assert isinstance(handler, api_handler.OpenAIHandler)
     initializer.assert_called_once_with("whu", model_id="deepseek-flash")
-
