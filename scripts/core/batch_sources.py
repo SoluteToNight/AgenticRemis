@@ -3,7 +3,7 @@ from pathlib import Path, PurePosixPath
 
 from scripts.core.batch_artifacts import digest_file, fingerprint
 from scripts.core.batch_repository import BatchConflict
-from scripts.core.game_adapters.registry import get_adapter
+from scripts.core.game_adapters.registry import get_adapter, resource_adapter
 from scripts.schemas.common import LanguageCode
 
 
@@ -35,7 +35,7 @@ def language_configuration(locale, slot=None):
     raise BatchConflict("unsupported_locale", "No rendering profile exists for this content locale.", 400)
 
 
-async def freeze_sources(manager, request):
+async def freeze_sources(manager, request, *, preserve_resource_metadata=False):
     from scripts.app_settings import GAME_PROFILES_BY_ID
     project = await manager.get_project(request.project_id)
     if not project:
@@ -46,6 +46,10 @@ async def freeze_sources(manager, request):
     root = Path(project["source_path"]).resolve(strict=True)
     source_lang = language_configuration(project.get("source_language", "en"))
     adapter = get_adapter(profile)
+    resources = {}
+    if preserve_resource_metadata and resource_adapter(profile):
+        discovery = adapter.discover(root, source_lang, project.get("game_version"))
+        resources = {item.path.resolve(): item.metadata for item in discovery.resources}
     registered = [item for item in await manager.get_project_files(request.project_id) if item.get("file_type", "source") == "source"]
     requested = set(request.file_ids)
     if len(requested) != len(request.file_ids) or not requested.issubset({item["file_id"] for item in registered}):
@@ -57,6 +61,10 @@ async def freeze_sources(manager, request):
             raise BatchConflict("source_path_blocked", "Registered source is outside the source root or exceeds bounds.")
         before = digest_file(path)
         metadata = {"source_root": str(root), "source_language": source_lang}
+        if preserve_resource_metadata and resource_adapter(profile):
+            if path not in resources:
+                raise BatchConflict("source_discovery_changed", "Refresh the registered source file index.")
+            metadata.update(resources[path])
         document = adapter.parse(path, metadata)
         relative = safe_relative(path.relative_to(root).as_posix())
         translations, contexts = {}, {}
@@ -83,12 +91,15 @@ async def freeze_sources(manager, request):
         files.append({"file_id": item["file_id"], "relative_path": relative, "path": str(path),
                       "sha256": before, "content": document.source_text, "entries": entries,
                       "selected": item["file_id"] in requested})
+        if preserve_resource_metadata:
+            files[-1]["render_metadata"] = metadata
     selected = [entry for item in files if item["selected"] for entry in item["entries"]]
     if not selected or len(selected) > 500000 or len({entry["id"] for entry in selected}) != len(selected):
         raise BatchConflict("source_entries_blocked", "No eligible entries, excessive scope, or duplicate entry identity.")
     return {"project_id": request.project_id, "project_name": project["name"], "game_id": project["game_id"],
             "source_root": str(root), "source_locale": source_lang["code"], "source_language": source_lang,
-            "adapter_id": adapter.id, "source_column": request.source_column, "files": files}
+            "adapter_id": adapter.id, "source_column": request.source_column, "files": files,
+            **({"game_version": project.get("game_version")} if preserve_resource_metadata else {})}
 
 
 async def require_current_sources(manager, snapshot):
@@ -101,6 +112,8 @@ async def require_current_sources(manager, snapshot):
         raise BatchConflict("source_revision_conflict", "Project source language changed.") from exc
     if current_locale != snapshot["source_locale"]:
         raise BatchConflict("source_revision_conflict", "Project source language changed.")
+    if "game_version" in snapshot and project.get("game_version") != snapshot["game_version"]:
+        raise BatchConflict("source_revision_conflict", "Project game version changed.")
     current = {row["file_id"]: row for row in await manager.get_project_files(snapshot["project_id"]) if row.get("file_type", "source") == "source"}
     if set(current) != {row["file_id"] for row in snapshot["files"]}:
         raise BatchConflict("source_revision_conflict", "The registered source file set changed.")

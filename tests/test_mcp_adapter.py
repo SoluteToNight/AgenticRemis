@@ -26,6 +26,16 @@ EXPECTED_TOOLS = {
     "remis_create_translation_plan",
     "remis_start_approved_plan",
     "remis_get_job",
+    "remis_translation_files",
+    "remis_translation_batch",
+    "remis_translation_status",
+    "remis_translation_claim",
+    "remis_translation_context",
+    "remis_translation_submit",
+    "remis_translation_result",
+    "remis_translation_accept",
+    "remis_translation_apply_plan",
+    "remis_translation_apply",
 }
 READY_PREFLIGHT = {
     "status": "ready",

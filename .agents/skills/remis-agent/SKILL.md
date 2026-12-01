@@ -142,6 +142,12 @@ before touching a mod.
 
 ## Follow the governed workflow
 
+When the user wants the external Agent itself to translate, use the provider-free
+autonomous translation workflow if advertised by live capabilities. Freeze indexed
+source files, claim work, read frozen context, submit the Agent's own translations,
+then review, approve and apply the exact output plan. See
+[external Agent translation](../../../docs/zh/developer/agent-autonomous-translation.md).
+
 Use this sequence:
 
 **Route the input before generic folder import.** If the user asks how to

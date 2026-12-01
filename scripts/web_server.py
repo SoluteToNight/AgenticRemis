@@ -193,6 +193,8 @@ def setup_app_routers():
     app.include_router(system.router)
     app.include_router(prompts.router)
     app.include_router(agent.router)
+    from scripts.routers import agent_autonomous_translation
+    app.include_router(agent_autonomous_translation.router)
     app.include_router(agent_incremental.router)
     include_advanced_router(app, agent_batch.router)
     app.include_router(agent_glossary_terminology.router)
