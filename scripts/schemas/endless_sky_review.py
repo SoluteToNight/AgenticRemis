@@ -82,3 +82,14 @@ class ExternalOutputAcceptRequest(ProjectRequest):
     idempotency_key: str = Field(min_length=1)
     file_ids: Optional[List[str]] = None
     approved: bool = False
+
+
+class LegacyMigrationInspectRequest(ProjectRequest):
+    legacy_db_path: str = Field(min_length=1)
+    sample_limit: int = Field(default=500, ge=1, le=5000)
+
+
+class LegacyMigrationImportRequest(LegacyMigrationInspectRequest):
+    actor: str = Field(min_length=1)
+    idempotency_key: str = Field(min_length=1)
+    approved: bool = False

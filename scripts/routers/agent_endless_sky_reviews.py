@@ -15,6 +15,7 @@ from scripts.schemas.endless_sky_review import (
     CreateReviewBatch, ReviewBatchAdmin, ClaimReviewTask, ReviewHeartbeat, SubmitReviewResult,
     ReviewTaskAdmin, ReviewApplyRequest, ProjectRequest,
     ExternalOutputObserveRequest, ExternalOutputAcceptRequest,
+    LegacyMigrationInspectRequest, LegacyMigrationImportRequest,
 )
 
 router = APIRouter(prefix="/endless-sky/reviews", tags=["Agent Endless Sky Review"])
@@ -247,3 +248,30 @@ async def deterministic_audit(project_id: str, file_ids: Optional[List[str]] = Q
     service = _service()
     ext = EndlessSkyExternalOutputService(service.agent, service.repository.path.parent)
     return await _run(ext.audit, project_id, file_ids)
+
+
+@router.post("/legacy-migration/inspect")
+async def inspect_legacy_migration(request: LegacyMigrationInspectRequest):
+    from scripts.core.services.endless_sky_legacy_migration import EndlessSkyLegacyMigrationService
+    service = _service()
+    mig = EndlessSkyLegacyMigrationService(service.agent, service.repository.path.parent)
+    return await _run(mig.inspect_legacy_db, request.project_id, request.legacy_db_path, sample_limit=request.sample_limit)
+
+
+@router.post("/legacy-migration/import")
+async def import_legacy_migration(request: LegacyMigrationImportRequest):
+    from scripts.core.services.endless_sky_legacy_migration import EndlessSkyLegacyMigrationService
+    service = _service()
+    mig = EndlessSkyLegacyMigrationService(service.agent, service.repository.path.parent)
+    return await _run(
+        mig.import_classified, request.project_id, request.legacy_db_path,
+        request.actor, request.idempotency_key, request.approved, sample_limit=request.sample_limit,
+    )
+
+
+@router.get("/legacy-migration/{migration_id}")
+async def get_legacy_migration(migration_id: str, project_id: str):
+    from scripts.core.services.endless_sky_legacy_migration import EndlessSkyLegacyMigrationService
+    service = _service()
+    mig = EndlessSkyLegacyMigrationService(service.agent, service.repository.path.parent)
+    return await _run(mig.get_migration, project_id, migration_id)
