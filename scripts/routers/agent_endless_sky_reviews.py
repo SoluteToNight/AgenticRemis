@@ -14,6 +14,7 @@ from scripts.core.services.proofreading_service import ProofreadingConflictError
 from scripts.schemas.endless_sky_review import (
     CreateReviewBatch, ReviewBatchAdmin, ClaimReviewTask, ReviewHeartbeat, SubmitReviewResult,
     ReviewTaskAdmin, ReviewApplyRequest, ProjectRequest,
+    ExternalOutputObserveRequest, ExternalOutputAcceptRequest,
 )
 
 router = APIRouter(prefix="/endless-sky/reviews", tags=["Agent Endless Sky Review"])
@@ -211,3 +212,38 @@ async def reclaim_leases(batch_id: str, request: ProjectRequest):
 @router.post("/retract")
 async def retract_result(request: ReviewTaskAdmin):
     return await _run(_service().retract, request.project_id, request.task_id, request.actor, request.reason)
+
+
+@router.post("/outputs/observe")
+async def observe_external_outputs(request: ExternalOutputObserveRequest):
+    from scripts.core.services.endless_sky_external_output import EndlessSkyExternalOutputService
+    service = _service()
+    ext = EndlessSkyExternalOutputService(service.agent, service.repository.path.parent)
+    return await _run(ext.observe, request.project_id, request.file_ids)
+
+
+@router.get("/outputs/{observation_id}")
+async def get_external_observation(observation_id: str, project_id: str):
+    from scripts.core.services.endless_sky_external_output import EndlessSkyExternalOutputService
+    service = _service()
+    ext = EndlessSkyExternalOutputService(service.agent, service.repository.path.parent)
+    return await _run(ext.get_observation, project_id, observation_id)
+
+
+@router.post("/outputs/accept")
+async def accept_external_outputs(request: ExternalOutputAcceptRequest):
+    from scripts.core.services.endless_sky_external_output import EndlessSkyExternalOutputService
+    service = _service()
+    ext = EndlessSkyExternalOutputService(service.agent, service.repository.path.parent)
+    return await _run(
+        ext.accept, request.project_id, request.observation_id, request.actor,
+        request.idempotency_key, request.approved, request.file_ids,
+    )
+
+
+@router.get("/audit")
+async def deterministic_audit(project_id: str, file_ids: Optional[List[str]] = Query(None)):
+    from scripts.core.services.endless_sky_external_output import EndlessSkyExternalOutputService
+    service = _service()
+    ext = EndlessSkyExternalOutputService(service.agent, service.repository.path.parent)
+    return await _run(ext.audit, project_id, file_ids)

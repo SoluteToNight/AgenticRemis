@@ -70,3 +70,15 @@ class ReviewTaskAdmin(ProjectRequest):
 class ReviewApplyRequest(ProjectRequest):
     plan_id: str = Field(min_length=1)
     approved: Literal[True]
+
+
+class ExternalOutputObserveRequest(ProjectRequest):
+    file_ids: Optional[List[str]] = None
+
+
+class ExternalOutputAcceptRequest(ProjectRequest):
+    observation_id: str = Field(min_length=1)
+    actor: str = Field(min_length=1)
+    idempotency_key: str = Field(min_length=1)
+    file_ids: Optional[List[str]] = None
+    approved: bool = False
