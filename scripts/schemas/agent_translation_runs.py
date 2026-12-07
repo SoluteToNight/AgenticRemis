@@ -19,6 +19,8 @@ class TranslationRunRequest(StrictInput):
     group_size: int = Field(default=30, ge=1, le=100)
     max_group_chars: int = Field(default=12000, ge=1000, le=60000)
     max_entry_attempts: int = Field(default=3, ge=1, le=10)
+    mode: Literal["full", "incremental"] = "full"
+    apply_mode: Literal["new_output", "in_place_es"] = "new_output"
 
 
 class TranslationClaimRequest(StrictInput):

@@ -16,7 +16,14 @@ scope.
    `term_release_id`. For Endless Sky (`game_id: "endless_sky"`), Remis also
    automatically loads reviewed project glossary bindings, preserves
    disambiguation metadata (`sense`, `tags`, `selector`, `ambiguous`,
-   `conflicting_renderings`), and honors `declared_retained` policy. Remis groups
+   `conflicting_renderings`), honors `declared_retained` policy, keeps multi-line
+   semantic units (`description`, `spaceport`, `conversation`, `phrase`, `news`)
+   together, and attaches bounded `翻译依据/*.md` excerpts, precedents, and
+   cross-file `phrase` definitions in `es_evidence`. For ES version alignment and
+   incremental updates over an existing `zh_cn/` tree, run `/api/agent/endless-sky/align`
+   first, then pass `mode: "incremental"` and `apply_mode: "in_place_es"` so only
+   untranslated and source-changed entries are dispatched and accepted results are
+   written back in-place via M1 durable save (with rollback `operation_ids`). Remis groups
    contiguous entries within each file. Defaults are 30 entries, 12,000
    source/context characters per batch and three failed submissions per entry,
    adjustable with `group_size`, `max_group_chars` and `max_entry_attempts`.

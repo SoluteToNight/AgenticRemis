@@ -10,12 +10,20 @@ from scripts.core.batch_repository import BatchConflict
 from scripts.core.batch_sources import freeze_sources, language_configuration, require_current_sources
 
 from .endless_sky_translation_run_adapter import load_es_run_context, query_run_terminology
+from .endless_sky_translation_run_support import (
+    build_es_batch_evidence,
+    build_phrase_index,
+    enrich_es_snapshot,
+    execute_es_in_place_apply,
+    group_es_entries_by_unit,
+    plan_es_in_place_apply,
+)
 from .translation_run_batches import TranslationRunBatches
 
 
 class TranslationRunService:
     def __init__(self, repository, artifacts, manager, archive, output_root, terms, project_guard=None, db_path=None):
-        self.repository, self.artifacts, self.manager, self.terms = repository, artifacts, manager, terms
+        self.repository, self.artifacts, self.manager, self.archive, self.terms = repository, artifacts, manager, archive, terms
         self.db_path = db_path
         self.workers = TranslationRunBatches(repository, artifacts)
         self.apply_service = BatchApplyService(repository, artifacts, manager, archive, output_root, project_guard)
@@ -34,6 +42,13 @@ class TranslationRunService:
         settings = request.model_dump(exclude={"project_id", "source_version", "file_ids", "allow_provisional_terms"})
         settings["target_locale"] = language_configuration(request.target_locale, request.game_language_slot)["code"]
         release, terms, es_policy = await self._terms(request, snapshot, settings["target_locale"])
+        project = await self.manager.get_project(request.project_id)
+        if snapshot["game_id"] == "endless_sky":
+            registered = await self.manager.get_project_files(request.project_id)
+            declared = set((es_policy or {}).get("declared_retained") or ())
+            enrich_es_snapshot(snapshot, registered, mode=settings["mode"], declared_retained=declared)
+            if not any(f["entries"] for f in snapshot["files"] if f["selected"]):
+                raise BatchConflict("no_pending_es_entries", "All selected Endless Sky entries are already translated and up to date.", 409)
         source_artifact = self.artifacts.put(snapshot)
         terms_artifact = self.artifacts.put(terms) if terms else None
         revision = fingerprint([snapshot["game_id"], snapshot["source_locale"], snapshot["source_column"],
@@ -50,7 +65,7 @@ class TranslationRunService:
         except BatchConflict as error:
             if error.status != 404:
                 raise
-            await asyncio.to_thread(self._store_batches, job, snapshot, settings, terms)
+            await asyncio.to_thread(self._store_batches, job, snapshot, settings, terms, project)
         return await self.status(job["id"])
 
     async def _terms(self, request, snapshot, locale):
@@ -73,22 +88,32 @@ class TranslationRunService:
                     "declared_retained": es_ctx["declared_retained"],
                     "term_conflicts": es_ctx["term_conflicts"],
                     "glossary_ids": es_ctx["glossary_ids"],
+                    "reference_root": es_ctx["reference_root"],
                     "config_revision": es_ctx["config_revision"],
                 }
         return release, terms, es_policy
 
-    def _store_batches(self, job, snapshot, settings, terms):
+    def _store_batches(self, job, snapshot, settings, terms, project=None):
+        is_es = snapshot["game_id"] == "endless_sky"
+        phrase_index = build_phrase_index(snapshot["source_root"]) if is_es else {}
+        ref_root = str((job.get("es_policy") or {}).get("reference_root") or "")
+        entry_keys = ("id", "key", "source", "context", "quote", "kind", "field_role",
+                      "semantic_unit_id", "current_translation", "source_changed")
         batches = []
         for file in snapshot["files"]:
-            if not file["selected"]:
+            if not file["selected"] or not file["entries"]:
                 continue
-            for group in group_entries(file["entries"], settings):
-                entries = [
-                    {key: entry[key] for key in ("id", "key", "source", "context", "quote", "kind", "field_role") if key in entry}
-                    for entry in group
-                ]
-                ref = self.artifacts.put({"file": file["relative_path"], "entries": entries,
-                                          "terms": relevant_terms(terms, entries, game_id=snapshot["game_id"])})
+            grouper = group_es_entries_by_unit if is_es else group_entries
+            for group in grouper(file["entries"], settings):
+                entries = [{key: entry[key] for key in entry_keys if key in entry} for entry in group]
+                matched = relevant_terms(terms, entries, game_id=snapshot["game_id"])
+                batch_doc = {"file": file["relative_path"], "entries": entries, "terms": matched}
+                if is_es and project:
+                    batch_doc["es_evidence"] = build_es_batch_evidence(
+                        project, file["relative_path"], entries, matched,
+                        reference_root=ref_root, phrase_index=phrase_index,
+                    )
+                ref = self.artifacts.put(batch_doc)
                 batches.append((ref, len(entries)))
         self.repository.create(job, batches)
 
@@ -107,6 +132,8 @@ class TranslationRunService:
             summary["es_policy"] = run["es_policy"]
         if run["apply_status"] == "applied":
             summary.update(output_paths=run["output_paths"], archived_entries=run["archived_entries"])
+            if run.get("operation_ids"):
+                summary["operation_ids"] = run["operation_ids"]
         return summary
 
     async def status(self, run_id):
@@ -198,6 +225,15 @@ class TranslationRunService:
         if len(values) != progress["entries"]:
             raise BatchConflict("translation_run_integrity_error", "Stored translations do not match the frozen version.")
         run = self.repository.update(run_id, {"collection_artifact": self.artifacts.put(collection)})
+        if run["settings"].get("apply_mode") == "in_place_es" and run["game_id"] == "endless_sky":
+            db_path = self.db_path
+            if not db_path:
+                from scripts.app_settings import REMIS_DB_PATH
+                db_path = REMIS_DB_PATH
+            plan = await plan_es_in_place_apply(run, snapshot, values, self.manager, str(db_path))
+            journal = self.repository.put("apply", plan)
+            self.repository.update(run_id, {"ready_apply_plan_id": journal["id"], "apply_plan_error": None})
+            return self._preview(journal)
         try:
             journal = await self.apply_service.plan(run, run, snapshot, collection)
         except BatchConflict as error:
@@ -207,6 +243,17 @@ class TranslationRunService:
         return self._preview(journal)
 
     def _preview(self, journal):
+        if journal.get("apply_mode") == "in_place_es":
+            return {
+                "apply_plan_id": journal["id"],
+                "apply_mode": "in_place_es",
+                "file_ids": journal["file_ids"],
+                "target_paths": [fp["target_path"] for fp in journal["file_plans"]],
+                "target_locale": journal["target_locale"],
+                "entry_count": journal["entry_count"],
+                "config_revision": journal["config_revision"],
+                "requires_approval": True,
+            }
         values = self.artifacts.get(journal["collection_artifact"])["translations"]
         return {"apply_plan_id": journal["id"], "file_ids": journal["file_ids"],
                 "output_directory": str(Path(journal["final_parent"]) / journal["target_locale"]),
@@ -220,5 +267,15 @@ class TranslationRunService:
         journal = self.repository.get(request.apply_plan_id, "apply")
         if request.apply_plan_id != run.get("ready_apply_plan_id"):
             raise BatchConflict("apply_plan_mismatch", "Apply plan belongs to another run.")
+        if journal.get("apply_mode") == "in_place_es":
+            outcome = await execute_es_in_place_apply(journal, request.approved, self.manager, self.archive)
+            self.repository.update(run_id, {
+                "apply_status": "applied",
+                "apply_plan_id": journal["id"],
+                "output_paths": outcome["output_paths"],
+                "archived_entries": outcome["archived_entries"],
+                "operation_ids": outcome["operation_ids"],
+            })
+            return await self.status(run_id)
         await self.apply_service.apply(run, journal, request.approved)
         return await self.status(run_id)

@@ -62,6 +62,7 @@ def load_es_run_context(project: dict[str, Any], locale: str, db_path: str) -> d
         "declared_retained": list(context.declared_retained),
         "term_conflicts": list(context.conflicts),
         "glossary_ids": list(context.glossary_ids),
+        "reference_root": context.reference_root,
         "config_revision": context.revision,
     }
 
