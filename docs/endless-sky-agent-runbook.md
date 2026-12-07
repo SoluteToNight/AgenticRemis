@@ -20,6 +20,15 @@
 
 - **已验证 Python 解释器**：`E:\CODE\endless-sky-CN\scratch\remis-venv\Scripts\python.exe`（Windows 下 `Remis\.venv` 存在系统 DLL 拦截，请统一使用前者）。
 - **默认本地地址**：`http://127.0.0.1:1453`（可通过 `REMIS_BACKEND_PORT` 覆盖，必须绑定 `127.0.0.1`）。
+- **已知本机已导入 ES 项目（AppData `RemisModFactoryDev/remis.sqlite`）**：
+  - `project_id`: `e7251e11-329f-4c64-9708-2f7b0fb3a0a3`（名称 `endless-sky-zh`，已注册 193 个源文件 + 193 个中文译文文件，已绑定 ES 术语库 ID `290` 共 2,398 条，并包含 `.remis_terminology_import_report.json`）。
+
+启动后端服务（若 `http://127.0.0.1:1453/api/agent/preflight` 未响应）：
+
+```powershell
+Set-Location "E:\CODE\endless-sky-CN\Remis"
+& "E:\CODE\endless-sky-CN\scratch\remis-venv\Scripts\python.exe" -m uvicorn scripts.web_server:app --host 127.0.0.1 --port 1453
+```
 
 每次开始工作流前，主代理**必须**先执行预检与能力探测：
 
@@ -39,15 +48,15 @@ GET http://127.0.0.1:1453/api/agent/capabilities
 当上游 `endless-sky-CN/data/` 拉取了最新 commit 后，按以下闭环执行增量更新：
 
 ### 2.1 上游结构对齐（`align`）
-先预览再写入，将 `zh_cn/` 树结构对齐到最新英文源树（保留未变译文，记录英文源变更状态 `.remis_es_source_state.json`）：
+将现有项目的 `zh_cn/` 树结构对齐到上游 `endless-sky-CN/data/` 最新英文源树（保留未变译文，更新 `.remis_es_source_state.json` 并生成对齐报告）：
 
 ```http
 POST /api/agent/endless-sky/align
 Content-Type: application/json
 
 {
-  "project_id": "<project_id>",
-  "approved": true
+  "project_id": "e7251e11-329f-4c64-9708-2f7b0fb3a0a3",
+  "source_root": "E:/CODE/endless-sky-CN/endless-sky-CN/data"
 }
 ```
 
