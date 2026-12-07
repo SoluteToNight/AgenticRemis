@@ -11,7 +11,49 @@ def has_translatable_source(source, adapter_id):
         # Full Mars tags/parameters must stay verbatim. Letters inside them are
         # not evidence that a pure layout/resource template needs translation.
         source = re.sub(r"</?[A-Za-z_][^<>\r\n]*>", "", source)
+    elif adapter_id == "endless_sky":
+        # Pure ES engine variables (<...>) are not English residuals.
+        source = re.sub(r"<[^<>\r\n]+>", "", source)
     return any(char.isalpha() for char in source)
+
+
+def translation_issues(
+    adapter,
+    snapshot,
+    entry,
+    translation,
+    target_locale,
+    terms,
+    *,
+    confirmed_unchanged=False,
+    declared_retained=None,
+):
+    issues = [issue.as_dict() for issue in adapter.validate(entry["source"], translation) if issue.severity == "error"]
+    if snapshot["adapter_id"] == "endless_sky":
+        from scripts.core.services.endless_sky_translation_run_adapter import validate_es_translation
+        existing_codes = {item.get("code") for item in issues}
+        for es_issue in validate_es_translation(entry, translation):
+            if es_issue["code"] not in existing_codes:
+                issues.append(es_issue)
+                existing_codes.add(es_issue["code"])
+    if snapshot["adapter_id"] == "surviving_mars_csv":
+        from scripts.core.surviving_mars_csv import compare_newlines, compare_tags
+        if compare_tags(entry["source"], translation).is_mismatch or compare_newlines(entry["source"], translation).is_mismatch:
+            issues.append({"code": "token_integrity_error"})
+    allow_empty = snapshot["adapter_id"] == "endless_sky" and (
+        not entry["source"] or entry.get("field_role") in {"word", "phrase_word"}
+    )
+    if not translation.strip() and not allow_empty:
+        issues.append({"code": "empty_output"})
+    if not confirmed_unchanged and target_locale != snapshot["source_locale"] and translation == entry["source"] and has_translatable_source(entry["source"], snapshot["adapter_id"]):
+        unchanged_allowed = bool(declared_retained and entry["source"] in declared_retained) or any(
+            term["source"] == translation == term["translation"]
+            and (not term.get("context_keys") or entry["key"] in term["context_keys"] or "source_id:" + entry["key"] in term["context_keys"])
+            for term in terms or []
+        )
+        if not unchanged_allowed:
+            issues.append({"code": "source_fallback_review_required"})
+    return issues
 
 
 def collect_results(snapshot, requests, remote, target_locale, terms=None, inherited=None):
@@ -41,16 +83,7 @@ def collect_results(snapshot, requests, remote, target_locale, terms=None, inher
         invalid = []
         for entry_id, translation in error.items():
             entry = source[entry_id]
-            issues = [issue.as_dict() for issue in adapter.validate(entry["source"], translation) if issue.severity == "error"]
-            if snapshot["adapter_id"] == "surviving_mars_csv":
-                from scripts.core.surviving_mars_csv import compare_newlines, compare_tags
-                if compare_tags(entry["source"], translation).is_mismatch or compare_newlines(entry["source"], translation).is_mismatch:
-                    issues.append({"code": "token_integrity_error"})
-            if not translation.strip():
-                issues.append({"code": "empty_output"})
-            unchanged_allowed = any(term["source"] == translation == term["translation"] and (not term.get("context_keys") or entry["key"] in term["context_keys"] or "source_id:" + entry["key"] in term["context_keys"]) for term in terms or [])
-            if target_locale != snapshot["source_locale"] and translation == entry["source"] and has_translatable_source(entry["source"], snapshot["adapter_id"]) and not unchanged_allowed:
-                issues.append({"code": "source_fallback_review_required"})
+            issues = translation_issues(adapter, snapshot, entry, translation, target_locale, terms)
             if issues:
                 invalid.append({"code": "token_or_content_integrity_error", "entry_id": entry_id, "issues": issues})
         if invalid:

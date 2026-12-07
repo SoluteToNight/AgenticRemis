@@ -28,6 +28,17 @@ Verify the intended release or development baseline and live capabilities before
 starting Remis; a matching VERSION string alone does not establish workflow
 availability. Preserve existing worktrees and their runtime data.
 
+When the user requests translation by Codex subagents, check the live
+`translation_runs` capability and read [Translation runs](references/translation-runs.md).
+Keep the run ID and progress in the parent chat. Each worker reads its own batch
+and submits its translations directly to Remis.
+
+For Endless Sky projects, both `translation_runs` (Codex subagent batch translation
+with automatic ES terminology discovery and disambiguation) and `endless_sky_review`
+(`/api/agent/endless-sky/reviews`, frozen-unit human/agent review, coverage, queue,
+and durable save/rollback) are available. Read `docs/endless-sky-external-review.md`
+for the ES review workflow.
+
 
 Treat Remis as the execution plane. Use Codex to understand intent, inspect the
 workspace, explain progress, and apply the user's authorization. Use Remis APIs

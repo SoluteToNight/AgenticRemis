@@ -35,6 +35,36 @@ def language_configuration(locale, slot=None):
     raise BatchConflict("unsupported_locale", "No rendering profile exists for this content locale.", 400)
 
 
+def _collapse_snippet(value, *, limit=160, from_end=False):
+    if not isinstance(value, str):
+        return ""
+    text = " ".join(value.split())
+    if len(text) <= limit:
+        return text
+    return ("..." + text[-(limit - 3):]) if from_end else (text[: limit - 3] + "...")
+
+
+def _format_entry_context(relative, entry, csv_context):
+    if csv_context:
+        return f"{relative}:{entry.line_number} {csv_context}"
+    meta = entry.metadata if isinstance(entry.metadata, dict) else {}
+    details = []
+    for key in ("root_type", "root_name", "field_role", "owner", "passage", "kind", "slot", "speaker", "label"):
+        value = meta.get(key)
+        if isinstance(value, str) and value.strip():
+            details.append(f"{key}={value.strip()}")
+    quote = meta.get("quote")
+    if isinstance(quote, str) and quote:
+        details.append(f"quote={quote}")
+    before = _collapse_snippet(meta.get("context_before"), limit=160, from_end=True)
+    after = _collapse_snippet(meta.get("context_after"), limit=140, from_end=False)
+    if before:
+        details.append(f"before={before}")
+    if after:
+        details.append(f"after={after}")
+    return f"{relative}:{entry.line_number} {' | '.join(details)}".rstrip()
+
+
 async def freeze_sources(manager, request):
     from scripts.app_settings import GAME_PROFILES_BY_ID
     project = await manager.get_project(request.project_id)
@@ -47,8 +77,9 @@ async def freeze_sources(manager, request):
     source_lang = language_configuration(project.get("source_language", "en"))
     adapter = get_adapter(profile)
     registered = [item for item in await manager.get_project_files(request.project_id) if item.get("file_type", "source") == "source"]
-    requested = set(request.file_ids)
-    if len(requested) != len(request.file_ids) or not requested.issubset({item["file_id"] for item in registered}):
+    registered_ids = {item["file_id"] for item in registered}
+    requested = registered_ids if request.file_ids is None else set(request.file_ids)
+    if request.file_ids is not None and (len(requested) != len(request.file_ids) or not requested.issubset(registered_ids)):
         raise BatchConflict("invalid_source_selection", "Select unique registered source file IDs.", 400)
     files = []
     for item in sorted(registered, key=lambda row: row["file_path"]):
@@ -73,9 +104,13 @@ async def freeze_sources(manager, request):
             value = translations.get(entry.key, entry.value)
             if request.source_column == "Translation" and not value.strip():
                 raise BatchConflict("source_translation_missing", "The selected source-language column has an empty eligible value.")
-            entries.append({"id": "e_" + fingerprint([relative, entry.key])[:24], "key": entry.key,
+            entry_record = {"id": "e_" + fingerprint([relative, entry.key])[:24], "key": entry.key,
                             "source": value, "original_text": entry.value,
-                            "context": f"{relative}:{entry.line_number} {contexts.get(entry.key, '')}"})
+                            "context": _format_entry_context(relative, entry, contexts.get(entry.key, ""))}
+            if adapter.id == "endless_sky" and isinstance(entry.metadata, dict):
+                if entry.metadata.get("field_role"):
+                    entry_record["field_role"] = entry.metadata["field_role"]
+            entries.append(entry_record)
         if len({entry["key"] for entry in entries}) != len(entries):
             raise BatchConflict("duplicate_source_key", "Source keys must be unique within each file.")
         if digest_file(path) != before:
