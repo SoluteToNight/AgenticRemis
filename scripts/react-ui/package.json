@@ -1,8 +1,8 @@
 {
   "name": "frontend",
   "private": true,
-  "version": "3.4.0",
-  "releaseDate": "2026-10-20",
+  "version": "3.5.0",
+  "releaseDate": "2026-11-25",
   "type": "module",
   "engines": {
     "node": ">=22.22.0 <23"
@@ -39,7 +39,7 @@
     "dayjs": "^1.11.21",
     "driver.js": "^1.7.0",
     "html2canvas": "^1.4.1",
-    "i18next": "^25.5.3",
+    "i18next": "^26.7.2",
     "i18next-browser-languagedetector": "^8.2.1",
     "konva": "^10.3.0",
     "react": "^19.2.7",
@@ -68,7 +68,7 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.3",
     "esbuild": "^0.28.1",
-    "eslint": "^10.8.0",
+    "eslint": "^10.15.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.3",
     "globals": "^16.4.0",
