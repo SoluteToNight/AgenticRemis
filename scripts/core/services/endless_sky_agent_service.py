@@ -15,7 +15,7 @@ the existing M2 pieces — no model, no provider, no new storage:
 - **取上下文** reuses the proofreading read (project/file resolution and
   target revision) and adds a bounded entry view: current entry, source and
   target, the sibling tokens of the same physical block, related glossary
-  terms and 翻译依据 path references (paths only, no knowledge compilation).
+  terms, bounded 翻译依据 excerpts and read-only historical translations.
 - **提交修订** reuses the ``/api/agent/proofread/save`` business service
   (:meth:`ProofreadingService.save_proofread_data`) and adds the §4.4 ES
   precheck: verify the current target revision, the frozen source revision
@@ -42,29 +42,28 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
-from datetime import datetime, timezone
+from contextlib import nullcontext
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from scripts.core.game_adapters.endless_sky import EndlessSkyAdapter
 from scripts.core.game_adapters.endless_sky_rules import (
-    CLASSIFICATION_QUALITY,
     CLASSIFICATION_STRUCTURAL,
     RULESET_VERSION,
-    check_candidate_binding,
+    matched_glossary_terms,
 )
-from scripts.core.game_adapters.workflow_bridge import MANIFEST, atomic_write
+from scripts.core.game_adapters.workflow_bridge import MANIFEST
 from scripts.core.services.endless_sky_agent_errors import (
     EndlessSkyAgentError as _EndlessSkyAgentError,
 )
 from scripts.core.services.endless_sky_agent_save import EndlessSkyRevisionSaver
+from scripts.core.services.endless_sky_project_context import EndlessSkyProjectContextService
+from scripts.core.services.endless_sky_knowledge_service import EndlessSkyKnowledgeService
+from scripts.core.services.endless_sky_save_operations import EndlessSkySaveOperations
 from scripts.core.services.endless_sky_align_service import (
     ALIGN_REPORT_FILENAME,
     EndlessSkyAlignError,
     EndlessSkyAlignService,
-    load_source_state,
-    write_source_state,
 )
 from scripts.core.services.endless_sky_scan_service import (
     EndlessSkyScanService,
@@ -72,20 +71,11 @@ from scripts.core.services.endless_sky_scan_service import (
 )
 from scripts.core.services.endless_sky_version_service import FILE_UNCHANGED
 from scripts.core.services.proofreading_service import (
-    ProofreadingConflictError,
-    ProofreadingDataError,
     ProofreadingService,
 )
-from scripts.utils.validation_issue_identity import enrich_issue, enrich_issues, issue_is_active
+from scripts.utils.validation_issue_identity import enrich_issues, issue_is_active
 from scripts.utils.validation_logger import ValidationLogger
 from scripts.core.services.validation_sidecar_service import ValidationSidecarService
-
-_DECISION_STATUS = {
-    "accepted": "accepted_reasonable",
-    "ignored": "ignored",
-    "deferred": None,  # status unchanged; the structured assessment records it
-}
-
 
 # The error type lives in its own module so the revision-save collaborator
 # and this service raise the same type without importing each other.
@@ -108,6 +98,11 @@ class EndlessSkyAgentService:
         self.aligned = EndlessSkyAlignService(adapter=self.scanner.adapter)
         self.sidecars = ValidationSidecarService()
         self.revisions = EndlessSkyRevisionSaver(self)
+        manager = getattr(proofreading_service, "project_manager", None)
+        self.project_context = EndlessSkyProjectContextService(getattr(manager, "db_path", ""))
+        from scripts.core.services.endless_sky_review_examples import reviewed_examples
+        self.knowledge = EndlessSkyKnowledgeService(reviewed_lookup=lambda project, source, role:
+                                                   reviewed_examples(self, project, source, role))
 
     # ------------------------------------------------------------------
     # Project / file resolution (reuses the proofreading read resolution).
@@ -211,20 +206,38 @@ class EndlessSkyAgentService:
     async def scan(self, project_id: str, file_scope: Optional[Sequence[Any]] = None, *,
                    glossary: Optional[Mapping[str, str]] = None,
                    declared_retained: Optional[Sequence[str]] = None,
-                   policy_fingerprint: str = "") -> Dict[str, Any]:
+                   policy_fingerprint: str = "", _write_locked: bool = False,
+                   _reviewing_keys=None) -> Dict[str, Any]:
         """Run the deterministic ES scan and return scope, counts, failures."""
         project = await self._project(project_id)
         project_files = await self.proofreading.project_manager.get_project_files(project_id)
         scope = list(file_scope) if file_scope is not None else None
+        settings = self.project_context.resolve(project, glossary=glossary,
+                                                declared_retained=declared_retained)
         try:
-            report = self.scanner.scan(
-                project,
-                file_scope=scope,
-                project_files=project_files,
-                glossary=self._normalise_glossary(glossary),
-                declared_retained=self._declared_list(declared_retained),
-                policy_fingerprint=policy_fingerprint,
-            )
+            with nullcontext() if _write_locked else EndlessSkySaveOperations(project).guard():
+                if not _write_locked:
+                    EndlessSkySaveOperations(project).require_available("")
+                from scripts.core.services.endless_sky_review_requirements import EndlessSkyReviewRequirements
+                requirements = EndlessSkyReviewRequirements(self.proofreading.project_manager, project_id)
+                suppressed = set(_reviewing_keys or [])
+
+                def source_review(file_name, document, expected):
+                    current = requirements.record(file_name, document, expected)
+                    return current if not suppressed else {key: value for key, value in current.items() if key not in suppressed}
+
+                report = self.scanner.scan(
+                    project,
+                    file_scope=scope,
+                    project_files=project_files,
+                    glossary=settings.glossary,
+                    declared_retained=settings.declared_retained,
+                    policy_fingerprint=policy_fingerprint,
+                    on_source=source_review,
+                )
+                if not _write_locked:
+                    from scripts.core.services.endless_sky_review_coverage import EndlessSkyReviewCoverage
+                    await EndlessSkyReviewCoverage(self).refresh_scan_statuses(project_id, report)
         except ValueError as exc:
             raise EndlessSkyAgentError("es_scan_failed", str(exc), status_code=409) from exc
         return {
@@ -237,6 +250,7 @@ class EndlessSkyAgentService:
             "failed_files": [self._outcome_dict(outcome) for outcome in report.failed_files],
             "total_active_issues": report.total_active_issues,
             "counts": report.counts(),
+            "project_context": settings.projection(),
         }
 
     @staticmethod
@@ -276,7 +290,8 @@ class EndlessSkyAgentService:
     ) -> Dict[str, Any]:
         project = await self._project(project_id)
         project_files = await self.proofreading.project_manager.get_project_files(project_id)
-        records = self.sidecars.load_issue_file(self._sidecar_path(project))
+        from scripts.core.services.endless_sky_issue_decisions import load_issue_records
+        records = load_issue_records(self, project)
         records = self.sidecars.attach_project_file_ids(records, project_files)
         issues = enrich_issues(records)
 
@@ -335,7 +350,8 @@ class EndlessSkyAgentService:
     # ------------------------------------------------------------------
     async def entry_context(self, project_id: str, file_id: str, key: str, *,
                             glossary: Optional[Mapping[str, str]] = None,
-                            reference_root: str = "") -> Dict[str, Any]:
+                            reference_root: str = "",
+                            declared_retained: Optional[Sequence[str]] = None) -> Dict[str, Any]:
         project, file_record = await self._translation_file(project_id, file_id)
         target_root = self._target_root(project)
         target_path = Path(str(file_record.get("file_path") or ""))
@@ -372,15 +388,19 @@ class EndlessSkyAgentService:
                 status_code=404)
         source_entry = next((item for item in source_doc.entries if item.key == key), None)
 
-        glossary_map = self._normalise_glossary(glossary)
+        settings = self.project_context.resolve(project, glossary=glossary, reference_root=reference_root,
+                                                declared_retained=declared_retained)
+        glossary_map = settings.glossary
         source_value = source_entry.value if source_entry is not None else ""
         related_terms = [
-            {"term": term, "rendering": rendering, "appears_in_source": True}
-            for term, rendering in sorted(glossary_map.items())
-            if term and rendering and term in source_value
+            {"term": term, "rendering": glossary_map[term], "appears_in_source": True}
+            for term in matched_glossary_terms(source_value, glossary_map)
         ]
         lines = target_text.splitlines()
         raw_line = lines[entry.line_number - 1] if 0 < entry.line_number <= len(lines) else ""
+        knowledge = self.knowledge.for_entry(project, file_name, source_value,
+                                             entry.metadata.get("field_role") or "", related_terms,
+                                             settings.reference_root)
 
         return {
             "project_id": project_id,
@@ -395,7 +415,9 @@ class EndlessSkyAgentService:
             "source_bound": source_entry is not None,
             "block_context": [dict(item) for item in (entry.metadata.get("block_context") or ())],
             "related_terms": related_terms,
-            "reference_material": self._reference_material(file_name, reference_root),
+            **knowledge,
+            "project_context": settings.projection(),
+            "config_revision": settings.revision,
             "document_revision": self._file_hash(target_path),
             "source_revision": source_revision,
             "manifest_source_hash": recorded_source_hash,
@@ -404,24 +426,6 @@ class EndlessSkyAgentService:
             "target_lang": str(manifest_record.get("language") or "zh-CN"),
             "ruleset_version": RULESET_VERSION,
         }
-
-    @staticmethod
-    def _reference_material(file_name: str, reference_root: str) -> List[Dict[str, Any]]:
-        """翻译依据 path references only (review §3.1: no knowledge compilation)."""
-        namespace = Path(file_name.split("/", 1)[0]).stem if "/" in file_name else Path(file_name).stem
-        names = [f"{namespace}_翻译依据.md"]
-        general = "general_翻译依据.md"
-        if names[0] != general:
-            names.append(general)
-        entries: List[Dict[str, Any]] = []
-        for name in names:
-            item: Dict[str, Any] = {"name": name, "path": None, "available": None}
-            if reference_root:
-                path = Path(reference_root) / name
-                item["path"] = str(path)
-                item["available"] = path.is_file()
-            entries.append(item)
-        return entries
 
     def _adapter(self) -> EndlessSkyAdapter:
         return self.scanner.adapter
@@ -434,7 +438,8 @@ class EndlessSkyAgentService:
                             structure_patches: Optional[Sequence[Mapping[str, Any]]] = None,
                             glossary: Optional[Mapping[str, str]] = None,
                             declared_retained: Optional[Sequence[str]] = None,
-                            policy_fingerprint: str = "") -> Dict[str, Any]:
+                            policy_fingerprint: str = "", config_revision: str = "",
+                            source_revision: str = "", idempotency_key: str = "") -> Dict[str, Any]:
         """Submit one file's candidate revisions (§4.4 precheck = save).
 
         The chain itself lives in :mod:`endless_sky_agent_save`; this method
@@ -444,7 +449,8 @@ class EndlessSkyAgentService:
             project_id, file_id, entries, base_revision,
             structure_patches=structure_patches, glossary=glossary,
             declared_retained=declared_retained,
-            policy_fingerprint=policy_fingerprint)
+            policy_fingerprint=policy_fingerprint, config_revision=config_revision,
+            source_revision=source_revision, idempotency_key=idempotency_key)
 
     @staticmethod
     def _classification(finding: Any) -> str:
@@ -487,47 +493,29 @@ class EndlessSkyAgentService:
                               reason: str, observation_fingerprint: Optional[str] = None
                               ) -> Dict[str, Any]:
         project = await self._project(project_id)
-        sidecar_path = self._sidecar_path(project)
-        records = self.sidecars.load_issue_file(sidecar_path)
-        index = next((position for position, record in enumerate(records)
-                      if str(record.get("issue_id") or "") == issue_id), None)
-        if index is None:
-            raise EndlessSkyAgentError(
-                "es_issue_not_found",
-                f"Issue {issue_id} is not in the current alert set of project {project_id}.",
-                status_code=404)
-        record = records[index]
-        enriched = enrich_issue(record)
-        if (str(enriched.get("classification") or "") == CLASSIFICATION_STRUCTURAL
-                or bool(record.get("blocking"))):
-            raise EndlessSkyAgentError(
-                "es_decision_not_allowed",
-                "Structural ES errors cannot be exempted by an agent decision; "
-                "fix the entry and resubmit instead.",
-                status_code=422)
-        if observation_fingerprint is not None and observation_fingerprint != record.get("observation_fingerprint"):
-            raise EndlessSkyAgentError(
-                "es_decision_stale",
-                "The observation fingerprint does not match the persisted issue; "
-                "re-read the alert before deciding.",
-                status_code=409)
-
-        status = _DECISION_STATUS.get(decision, "")
-        if status:
-            record["status"] = status
-        record["assessment"] = {
-            "decision": decision,
-            "reason": reason,
-            "decided_at": datetime.now(timezone.utc).isoformat(),
-            "observation_fingerprint": record.get("observation_fingerprint"),
-        }
-        atomic_write(sidecar_path, json.dumps(records, ensure_ascii=False, indent=2))
-        return dict(record)
+        files = await self.proofreading.project_manager.get_project_files(project_id)
+        with EndlessSkySaveOperations(project).guard():
+            EndlessSkySaveOperations(project).require_available("")
+            from scripts.core.services.endless_sky_issue_decisions import record_issue_decision
+            return record_issue_decision(self, project, files, issue_id, decision, reason, observation_fingerprint)
 
     # ------------------------------------------------------------------
     # ⑥ 对齐 (M5 step ③: re-bind the zh tree onto a new upstream source tree)
     # ------------------------------------------------------------------
     async def align_project(self, project_id: str, source_root: str | Path, *,
+                            report_path: str | Path | None = None,
+                            glossary: Optional[Mapping[str, str]] = None,
+                            declared_retained: Optional[Sequence[str]] = None,
+                            policy_fingerprint: str = "") -> Dict[str, Any]:
+        project = await self._project(project_id)
+        operations = EndlessSkySaveOperations(project)
+        with operations.guard():
+            operations.require_available("")
+            return await self._align_project_unlocked(project_id, source_root, report_path=report_path,
+                                                       glossary=glossary, declared_retained=declared_retained,
+                                                       policy_fingerprint=policy_fingerprint)
+
+    async def _align_project_unlocked(self, project_id: str, source_root: str | Path, *,
                             report_path: str | Path | None = None,
                             glossary: Optional[Mapping[str, str]] = None,
                             declared_retained: Optional[Sequence[str]] = None,
@@ -547,6 +535,8 @@ class EndlessSkyAgentService:
         """
         project = await self._project(project_id)
         tree_root = Path(str(project.get("source_path") or ""))
+        settings = self.project_context.resolve(project, glossary=glossary,
+                                                declared_retained=declared_retained)
 
         # 边界探测（复用 discover 的根结构探测）：新根必须存在且形似 ES 数据树。
         new_root = Path(source_root)
@@ -588,8 +578,8 @@ class EndlessSkyAgentService:
                 project,
                 file_scope=affected,
                 project_files=project_files,
-                glossary=self._normalise_glossary(glossary),
-                declared_retained=self._declared_list(declared_retained),
+                glossary=settings.glossary,
+                declared_retained=settings.declared_retained,
                 policy_fingerprint=policy_fingerprint,
             )
         except ValueError as exc:
@@ -600,6 +590,8 @@ class EndlessSkyAgentService:
                 status_code=500) from exc
 
         payload = report.as_dict()
+        from scripts.core.services.endless_sky_review_coverage import EndlessSkyReviewCoverage
+        await EndlessSkyReviewCoverage(self).refresh_scan_statuses(project_id, rescan_report)
         payload["report_path"] = str(resolved_report)
         payload["rescan"] = {
             "scanned_files": [self._outcome_dict(outcome)

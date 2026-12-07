@@ -310,11 +310,14 @@ def _context(client, es, key):
 
 
 def _save(client, es, entries, *, base_revision):
+    context = _context(client, es, next(iter(_keys_by_line(es).values())))
     return client.post("/api/agent/endless-sky/save", json={
         "project_id": es.project_id,
         "file_id": es.file_id,
         "approved": True,               # schemas/proofreading.py:34 约束
         "base_revision": base_revision,
+        "source_revision": hashlib.sha256(es.en_file.read_bytes()).hexdigest(),
+        "config_revision": context["config_revision"],
         "entries": entries,
         "glossary": GLOSSARY,
     })
@@ -438,7 +441,7 @@ def test_m4_review_rehearsal_full_cycle_and_restart_recovery(client, es_project)
 
     # -- ① 扫描：真实子集上的确定性告警集合 --
     report = _scan(client, es)
-    assert report["ruleset_version"] == "es-v1"
+    assert report["ruleset_version"] == "es-v2"
     assert [item["file_name"] for item in report["scanned_files"]] == [TREE_RELATIVE]
     assert report["failed_files"] == []
     assert report["sidecar_updated"] is True
@@ -460,7 +463,7 @@ def test_m4_review_rehearsal_full_cycle_and_restart_recovery(client, es_project)
     # -- ② 列告警（分页）：全文 ID 不截断，结构错误保持真实等级（§4.2）--
     payload = _issues(client, es)
     assert payload["total"] == 3
-    assert payload["ruleset_version"] == "es-v1"
+    assert payload["ruleset_version"] == "es-v2"
     page1 = _issues(client, es, limit=2, offset=0)
     assert [item["error_code"] for item in page1["issues"]]
     assert len(page1["issues"]) == 2
@@ -496,7 +499,7 @@ def test_m4_review_rehearsal_full_cycle_and_restart_recovery(client, es_project)
     assert context["block_context"], "同物理块兄弟 token 应非空"
     assert [term["term"] for term in context["related_terms"]] == ["start planet"]
     references = {item["name"]: item for item in context["reference_material"]}
-    assert set(references) == {"substitutions_翻译依据.md", "general_翻译依据.md"}
+    assert set(references) == {"substitutions_翻译依据.md", "general_翻译依据.md", "universal_翻译依据.md"}
     assert all(item["path"] for item in references.values())
     # 资料入口是路径引用（评审 §3.1：不做知识编译）；general 存在于参考树，
     # substitutions 命名空间没有专门文件 → available=False 如实返回。
@@ -679,7 +682,7 @@ def test_m4_review_rehearsal_full_cycle_and_restart_recovery(client, es_project)
     assert _sidecar_bytes(es) == sidecar_after_rescan
 
     # 版本一致：ruleset / 冻结源 manifest / 文档修订。
-    assert issues_after["ruleset_version"] == "es-v1"
+    assert issues_after["ruleset_version"] == "es-v2"
     context_after = _context(client, es, structural["key"])
     assert context_after["source_matches_manifest"] is True
     assert context_after["document_revision"] == snapshot["revision"]
@@ -741,7 +744,7 @@ def test_m4_injected_save_failure_recovers_without_half_writes(
     base_archive = _archive_rows(es, es.workspace.archive)
     zh_dir_names = {p.name for p in es.zh_file.parent.iterdir()}
 
-    import scripts.core.game_adapters.proofreading as es_save_module
+    import scripts.core.services.endless_sky_durable_save as es_save_module
 
     # -- 注入 A：目标文件写入阶段 IO 失败（game_adapters/proofreading.py:123）--
     def _explode_file_write(path, text):
@@ -752,8 +755,9 @@ def test_m4_injected_save_failure_recovers_without_half_writes(
         failed = _save(client, es,
                        [{"key": suspected_key, "translation": "索尔"}],
                        base_revision=base_revision)
-    assert failed.status_code == 500, failed.text
-    assert failed.json()["detail"]["code"] == "es_save_failed"
+    assert failed.status_code == 409, failed.text
+    assert failed.json()["detail"]["code"] == "es_save_recovery_required"
+    assert failed.json()["detail"]["stage"] == "prepared"
     # 无半写：目标文件、版本、sidecar、archive 全部保持注入前状态。
     assert es.zh_file.read_bytes() == base_bytes
     assert _revision(client, es) == base_revision
@@ -785,12 +789,11 @@ def test_m4_injected_save_failure_recovers_without_half_writes(
         failed_b = _save(client, es,
                          [{"key": structural_key, "translation": valid_candidate}],
                          base_revision=base_revision)
-    assert failed_b.status_code == 500, failed_b.text
-    assert failed_b.json()["detail"]["code"] == "es_save_failed"
-    # 回滚证明：文件字节被恢复成保存前文本（document.source_text），
-    # 版本、sidecar、archive 基线同样不动。
-    assert es.zh_file.read_bytes() == base_bytes
-    assert _revision(client, es) == base_revision
+    assert failed_b.status_code == 409, failed_b.text
+    assert failed_b.json()["detail"]["code"] == "es_save_recovery_required"
+    assert failed_b.json()["detail"]["stage"] == "file_committed"
+    assert es.zh_file.read_bytes() != base_bytes
+    assert _revision(client, es) != base_revision
     assert _sidecar_bytes(es) == base_sidecar
     assert _archive_rows(es, es.workspace.archive) == base_archive
 

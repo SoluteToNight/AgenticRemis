@@ -2,6 +2,7 @@ import logging
 from fastapi import APIRouter, HTTPException
 
 from scripts.core.services.proofreading_service import ProofreadingConflictError, ProofreadingDataError
+from scripts.core.services.endless_sky_agent_errors import EndlessSkyAgentError
 from scripts.shared.services import proofreading_service
 from scripts.schemas.proofreading import AgentSaveProofreadingRequest, SaveProofreadingRequest
 
@@ -45,7 +46,13 @@ async def _save_proofread_data(request: SaveProofreadingRequest):
             [{'key': e.key, 'translation': e.translation} for e in request.entries],
             [patch.model_dump() for patch in request.structure_patches],
             request.base_revision,
+            **({"source_revision": request.source_revision} if request.source_revision else {}),
+            **({"idempotency_key": request.idempotency_key} if request.idempotency_key else {}),
+            **({"config_revision": request.config_revision} if request.config_revision else {}),
         )
+    except EndlessSkyAgentError as exc:
+        raise HTTPException(status_code=exc.status_code,
+                            detail={"code": exc.code, "message": exc.message, **exc.extra}) from exc
     except ProofreadingConflictError as exc:
         raise HTTPException(
             status_code=409,

@@ -409,6 +409,13 @@ class EndlessSkyImportService:
                 "binding_mismatch",
                 f"Archive imported {upload.get('match_count')} translations but the binding "
                 f"table counted {bound.bound_entry_count}; refusing to report a partial import")
+        from scripts.core.services.endless_sky_archive_binding import EndlessSkyArchiveBinding
+        project = {"project_id": registration.project_id, "name": project_name, "source_path": str(layout.tree_root)}
+        binding = EndlessSkyArchiveBinding(archive_service.archive_manager, project, layout.tree_root / ".remis_es_operations")
+        _, reference = binding.snapshot()
+        canonical = binding.ensure({"snapshot_ref": reference})
+        upload = {**upload, "import_version_id": upload["version_id"], "version_id": canonical,
+                  "source_snapshot_ref": reference}
         archived = self._verify_archive(archive_service, upload.get("version_id"),
                                         bound.empty_translations)
         if archived["archived_row_count"] != upload.get("match_count"):

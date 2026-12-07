@@ -57,12 +57,58 @@ from scripts.schemas.agent_endless_sky import (
     AgentEndlessSkySaveRequest,
     AgentEndlessSkyScanRequest,
     AgentEndlessSkyTranslateJobRequest,
+    AgentEndlessSkyRecoverRequest,
 )
 from scripts.shared.services import proofreading_service
+from scripts.routers.agent_endless_sky_reviews import router as review_router
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/agent", tags=["Agent Endless Sky"])
+router.include_router(review_router)
+
+
+@router.get("/endless-sky/operations/{operation_id}")
+async def endless_sky_operation_status(operation_id: str, project_id: str):
+    from scripts.core.services.endless_sky_save_operations import EndlessSkySaveOperations
+    try:
+        project = await _service()._project(project_id)
+        operations = EndlessSkySaveOperations(project)
+        return operations.projection(operations.read(operation_id))
+    except EndlessSkyAgentError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=_detail(exc.code, exc.message, exc.extra)) from exc
+
+
+@router.post("/endless-sky/operations/recover")
+async def recover_endless_sky_save(request: AgentEndlessSkyRecoverRequest):
+    from scripts.core.services.endless_sky_durable_save import EndlessSkyDurableSave
+    try:
+        project = await _service()._project(request.project_id)
+        return await EndlessSkyDurableSave(proofreading_service, project).recover(request.operation_id)
+    except EndlessSkyAgentError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=_detail(exc.code, exc.message, exc.extra)) from exc
+
+
+@router.get("/endless-sky/operations/{operation_id}/verify")
+async def verify_endless_sky_save(operation_id: str, project_id: str):
+    from scripts.core.services.endless_sky_durable_save import EndlessSkyDurableSave
+    try:
+        project = await _service()._project(project_id)
+        return EndlessSkyDurableSave(proofreading_service, project).verify(operation_id)
+    except (ValueError, OSError) as exc:
+        raise HTTPException(status_code=409, detail=_detail("es_operation_verification_failed", str(exc))) from exc
+    except EndlessSkyAgentError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=_detail(exc.code, exc.message, exc.extra)) from exc
+
+
+@router.post("/endless-sky/operations/rollback")
+async def rollback_endless_sky_save(request: AgentEndlessSkyRecoverRequest):
+    from scripts.core.services.endless_sky_durable_save import EndlessSkyDurableSave
+    try:
+        project = await _service()._project(request.project_id)
+        return await EndlessSkyDurableSave(proofreading_service, project).rollback(request.operation_id)
+    except EndlessSkyAgentError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=_detail(exc.code, exc.message, exc.extra)) from exc
 
 
 def _service() -> EndlessSkyAgentService:
@@ -180,6 +226,7 @@ async def get_endless_sky_entry_context(request: AgentEndlessSkyContextRequest):
         return await _service().entry_context(
             request.project_id, request.file_id, request.key,
             glossary=request.glossary, reference_root=request.reference_root,
+            declared_retained=request.declared_retained,
         )
     except ProofreadingConflictError as exc:
         raise HTTPException(status_code=409, detail=_detail(
@@ -200,6 +247,9 @@ async def save_endless_sky_revision(request: AgentEndlessSkySaveRequest):
             request.project_id, request.file_id,
             [entry.model_dump() for entry in request.entries],
             request.base_revision,
+            config_revision=request.config_revision,
+            source_revision=request.source_revision,
+            idempotency_key=request.idempotency_key,
             structure_patches=[patch.model_dump() for patch in request.structure_patches],
             glossary=request.glossary,
             declared_retained=request.declared_retained,

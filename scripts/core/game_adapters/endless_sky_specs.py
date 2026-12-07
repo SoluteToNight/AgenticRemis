@@ -171,7 +171,7 @@ def _key_length(node: Node, key: tuple[str, ...]) -> int:
 # and shadow.py quoting; the multiset rule is review §4.1).
 # ---------------------------------------------------------------------------
 _VARIABLE_PATTERN = re.compile(
-    r"\$\{[^}]*\}|&\{[^}]*\}|&\[[^]]*\]|<[^>\r\n]*>|\{[^}\r\n]*\}|%s"
+    r"\$\{[^}]*\}|&\{[^}]*\}|&\[[^]]*\]|<[^>\r\n]*>|\{[^}\r\n]*\}|%s|\\."
 )
 
 

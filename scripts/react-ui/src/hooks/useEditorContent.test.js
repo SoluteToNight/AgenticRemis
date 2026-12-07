@@ -64,6 +64,25 @@ describe('useEditorContent', () => {
     expect(result.current.isDirty).toBe(false);
   });
 
+  it.each([
+    ['old-source', 'config-1'],
+    ['source-1', 'old-config'],
+    [undefined, undefined],
+  ])('keeps an ES draft conflicted when source/config evidence differs (%s, %s)', async (sourceRevision, configRevision) => {
+    writeProofreadingSession({
+      projectId: 'project-1', fileId: 'file-1', documentRevision: 'revision-1',
+      sourceRevision, configRevision,
+      patches: [{ entry_id: 'entry-0', row_type: 'translation', key: 'demo.key:0', final_value: 'Old draft' }],
+    });
+    api.get.mockResolvedValue({ data: responseData({ source_revision: 'source-1', config_revision: 'config-1' }) });
+    const { result } = renderHook(() => useEditorContent());
+    await act(async () => result.current.loadEditorData('project-1', 'file-1'));
+    expect(result.current.draftRestoreStatus).toBe('conflict');
+    expect(result.current.rows[1].final_value).toBe('Translation');
+    expect(result.current.fileInfo.source_revision).toBe('source-1');
+    expect(result.current.fileInfo.config_revision).toBe('config-1');
+  });
+
   it('updates a translation row and settles every baseline after save', async () => {
     const { result } = renderHook(() => useEditorContent());
     await act(async () => result.current.loadEditorData('project-1', 'file-1'));

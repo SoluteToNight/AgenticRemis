@@ -337,14 +337,14 @@ class ArchiveManager:
                 params.append(language)
             query += """
                 GROUP BY sv.version_id, sv.created_at
-                ORDER BY last_translation_at DESC, sv.created_at DESC, translated_count DESC, sv.version_id DESC
+                ORDER BY last_translation_at DESC, sv.created_at DESC, sv.version_id DESC, translated_count DESC
                 LIMIT 1
             """
             cursor.execute(query, tuple(params))
             return cursor.fetchone()
 
         cursor.execute(
-            "SELECT version_id, created_at FROM source_versions WHERE mod_id = ? ORDER BY created_at DESC LIMIT 1",
+            "SELECT version_id, created_at FROM source_versions WHERE mod_id = ? ORDER BY created_at DESC, version_id DESC LIMIT 1",
             (mod_id,),
         )
         return cursor.fetchone()
@@ -737,11 +737,11 @@ class ArchiveManager:
             return None
     def update_translations(
         self, mod_name: str, file_path: str, entries: List[Dict[str, Any]],
-        language: str = "zh-CN", project_id: str = None, allow_missing: bool = False
+        language: str = "zh-CN", project_id: str = None, allow_missing: bool = False, **constraints
     ) -> int:
         """Update proofreading entries in the active incremental baseline."""
         return update_archive_translations(
-            self, mod_name, file_path, entries, language, project_id, allow_missing
+            self, mod_name, file_path, entries, language, project_id, allow_missing, **constraints
         )
 
     def _normalize_archive_file_path(self, file_path: str) -> str:

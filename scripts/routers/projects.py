@@ -299,7 +299,8 @@ async def get_project_config(project_id: str):
         config = json_manager.get_config()
         return {
             "source_path": project['source_path'],
-            "translation_dirs": config.get("translation_dirs", [])
+            "translation_dirs": config.get("translation_dirs", []),
+            "endless_sky": config.get("endless_sky", {}),
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -311,6 +312,9 @@ async def update_project_config(project_id: str, request: UpdateConfigRequest):
         raise HTTPException(status_code=404, detail="Project not found")
     try:
         new_source_path = request.source_path
+        if request.endless_sky is not None:
+            if project.get("game_id") != "endless_sky":
+                raise HTTPException(status_code=422, detail="Endless Sky policy requires an Endless Sky project")
 
         # 1. Update source path if provided (delegates to service layer)
         if new_source_path:
@@ -339,11 +343,13 @@ async def update_project_config(project_id: str, request: UpdateConfigRequest):
             json_manager.add_translation_dir(request.path)
         elif request.action == 'remove_dir':
             json_manager.remove_translation_dir(request.path)
-        elif new_source_path is not None:
+        elif new_source_path is not None or request.endless_sky is not None:
             # We updated source_path, but didn't provide translation_dirs / action
             pass
         else:
             raise HTTPException(status_code=400, detail="Invalid action or missing parameters")
+        if request.endless_sky is not None:
+            json_manager.update_config({"endless_sky": request.endless_sky.model_dump()})
 
         await project_manager.refresh_project_files(project_id)
         return {"status": "success"}

@@ -21,9 +21,8 @@ Design constraints carried over from the review:
   are introduced (review §4.1 design ban); variable validation compares the
   raw variable-token multiset (``Counter(source) == Counter(target)``,
   order free) exactly like the M1 adapter (``endless_sky.variable_tokens``).
-- Terminology deviation and unregistered-English checks are pure functions
-  over glossary / declared-English data passed in by the caller; with empty
-  data they skip quietly. Glossary storage belongs to a later batch.
+- Terminology and retained-English rules consume resolved project data.
+  Unchanged English remains a quality warning when declarations are empty.
 - Every finding is a :class:`ValidationResult` (existing consumers keep
   working) extended with the §4.2 business fields ``error_code``,
   ``severity``, ``blocking`` and ``ruleset_version``; ``details_params``
@@ -45,7 +44,7 @@ from .contracts import Document, Entry
 from .endless_sky import variable_tokens
 from .endless_sky_lexer import LexerIssue, parse_text as lex_text
 
-RULESET_VERSION = "es-v1"
+RULESET_VERSION = "es-v2"
 
 # Rule classes, review §4.1. ``validation_failure`` matches the existing
 # Remis classification vocabulary (validation_issue_identity._classification);
@@ -344,14 +343,16 @@ def check_english_status(source: str, target: str, declared_retained: Iterable[s
     """Untranslated English: declared → informational, undeclared → warning.
 
     ``declared_retained`` is the set of source texts the project declares as
-    intentionally kept in English. With no declarations the check skips
-    quietly (review §4.1: heuristics must not block unrelated work, and
-    declared data comes from project policy in a later batch).
+    intentionally kept in English. An empty declaration set still checks
+    for unchanged English; these findings are non-blocking review warnings.
     """
     declared = frozenset(declared_retained)
-    if not declared or not target or target != source:
+    if not target or target != source:
         return []
-    if not any("a" <= character <= "z" or "A" <= character <= "Z" for character in source):
+    visible = source
+    for token in variable_tokens(source):
+        visible = visible.replace(token, "")
+    if not any("a" <= character <= "z" or "A" <= character <= "Z" for character in visible):
         return []
     if source in declared:
         return [_finding(
@@ -510,7 +511,7 @@ def check_source_changed(source_now: str, expected_source: Optional[str],
         CLASSIFICATION_INFORMATIONAL, "es.source_changed",
         "Source text changed since it was last recorded",
         key=key, line_number=line_number,
-        params={"previousSource": expected_source, "currentSource": source_now},
+        params={"previousSource": expected_source, "currentSource": source_now, "reviewQueue": True},
         text_sample=source_now)]
 
 

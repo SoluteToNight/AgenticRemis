@@ -18,9 +18,10 @@ class AgentEndlessSkyScanRequest(BaseModel):
 
     ``file_scope=None`` scans every discovered Endless Sky resource;
     entries may be registered ``file_id``s, tree-relative file names or
-    absolute translation file paths. ``glossary`` / ``declared_retained`` /
-    ``policy_fingerprint`` are the caller-supplied rule dependencies of the
-    deterministic ruleset (plain data; glossary storage is a later batch).
+    absolute translation file paths. Reviewed project-bound terminology and
+    retained-English policy are loaded by default. ``glossary`` overrides
+    individual renderings; ``declared_retained`` adds declarations for this
+    request. Empty request collections do not disable project defaults.
     """
 
     project_id: str
@@ -37,6 +38,7 @@ class AgentEndlessSkyContextRequest(BaseModel):
     file_id: str
     key: str = Field(min_length=1)
     glossary: Dict[str, str] = Field(default_factory=dict)
+    declared_retained: List[str] = Field(default_factory=list)
     reference_root: str = ""
 
 
@@ -56,6 +58,7 @@ class AgentEndlessSkySaveRequest(AgentSaveProofreadingRequest):
     glossary: Dict[str, str] = Field(default_factory=dict)
     declared_retained: List[str] = Field(default_factory=list)
     policy_fingerprint: str = ""
+    config_revision: str = ""
 
 
 class AgentEndlessSkyDecisionRequest(BaseModel):
@@ -71,7 +74,13 @@ class AgentEndlessSkyDecisionRequest(BaseModel):
     issue_id: str = Field(min_length=1)
     decision: Literal["accepted", "deferred", "ignored"]
     reason: str = Field(min_length=1)
-    observation_fingerprint: Optional[str] = None
+    observation_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class AgentEndlessSkyRecoverRequest(BaseModel):
+    project_id: str
+    operation_id: str = Field(min_length=1)
+    approved: Literal[True]
 
 
 class AgentEndlessSkyAlignRequest(BaseModel):

@@ -125,10 +125,14 @@ export const useEditorContent = () => {
             const restored = restoreProofreadingRows({
                 rows: baselineRows,
                 documentRevision: revision,
+                sourceRevision: data.source_revision,
+                configRevision: data.config_revision,
                 snapshot: matchingSnapshot,
             });
 
-            setFileInfo({ path: data.file_path, project_id: projectId, file_id: fileId });
+            setFileInfo({ path: data.file_path, project_id: projectId, file_id: fileId,
+                ...(data.source_revision ? { source_revision: data.source_revision } : {}),
+                ...(data.config_revision ? { config_revision: data.config_revision } : {}) });
             setDocumentRevision(revision);
             setRows(restored.rows);
             setDraftRestoreStatus(restored.status);
@@ -159,7 +163,11 @@ export const useEditorContent = () => {
             );
             if (requestId !== revisionRequestRef.current) return false;
             const diskRevision = response.data?.document_revision || null;
-            if (diskRevision && diskRevision !== documentRevision) {
+            const sourceChanged = fileInfo.source_revision
+                && response.data?.source_revision !== fileInfo.source_revision;
+            const configChanged = fileInfo.config_revision
+                && response.data?.config_revision !== fileInfo.config_revision;
+            if ((diskRevision && diskRevision !== documentRevision) || sourceChanged || configChanged) {
                 setExternalChangeDetected({
                     loadedRevision: documentRevision,
                     diskRevision,

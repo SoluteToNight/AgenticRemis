@@ -20,6 +20,9 @@ class SaveProofreadingRequest(BaseModel):
     entries: List[ProofreadingEntry]
     structure_patches: List[StructurePatch] = Field(default_factory=list)
     base_revision: Optional[str] = None
+    source_revision: str = ""
+    config_revision: str = ""
+    idempotency_key: str = ""
     content: str = ""  # Legacy support
     target_language: LanguageCode = LanguageCode.ZH_CN
 

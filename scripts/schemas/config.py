@@ -1,11 +1,19 @@
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Any, Dict, Optional, List
 
+class EndlessSkyPolicyConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    declared_retained: List[str] = Field(default_factory=list)
+    reference_root: str = ""
+
+
 class UpdateConfigRequest(BaseModel):
     action: Optional[str] = None
     path: Optional[str] = None
     source_path: Optional[str] = None
     translation_dirs: Optional[List[str]] = None
+    endless_sky: Optional[EndlessSkyPolicyConfig] = None
 
 class UpdateApiKeyRequest(BaseModel):
     provider_id: str

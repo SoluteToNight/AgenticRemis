@@ -50,6 +50,8 @@ export const createProofreadingSessionSnapshot = ({
     projectId: fileInfo?.project_id || null,
     fileId: fileInfo?.file_id || null,
     documentRevision: documentRevision || null,
+    sourceRevision: fileInfo?.source_revision || null,
+    configRevision: fileInfo?.config_revision || null,
     patches: getProofreadingDraftPatches(rows || []),
     query,
     filter,
@@ -58,11 +60,17 @@ export const createProofreadingSessionSnapshot = ({
     originTaskId: originTaskId || null,
 });
 
-export const restoreProofreadingRows = ({ rows, documentRevision, snapshot }) => {
+export const restoreProofreadingRows = ({ rows, documentRevision, sourceRevision, configRevision, snapshot }) => {
     if (!snapshot?.patches?.length) {
         return { rows, status: 'clean' };
     }
     if (!snapshot.documentRevision || snapshot.documentRevision !== documentRevision) {
+        return { rows, status: 'conflict' };
+    }
+    if (sourceRevision && snapshot.sourceRevision !== sourceRevision) {
+        return { rows, status: 'conflict' };
+    }
+    if (configRevision && snapshot.configRevision !== configRevision) {
         return { rows, status: 'conflict' };
     }
     return {

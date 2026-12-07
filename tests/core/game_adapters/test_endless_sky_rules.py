@@ -99,7 +99,7 @@ def test_placeholder_missing_is_blocking_structural_error():
     assert finding.details_params["classification"] == CLASSIFICATION_STRUCTURAL
     assert finding.details_params["reviewQueue"] is False
     assert finding.details_params["repairQueue"] is False
-    assert finding.details_params["ruleset_version"] == RULESET_VERSION == "es-v1"
+    assert finding.details_params["ruleset_version"] == RULESET_VERSION == "es-v2"
     assert finding.details_params["missingTokens"] == ["<commodity>"]
     # Original text and placeholders stay readable, never masked.
     assert "<commodity>" in finding.message
@@ -203,9 +203,9 @@ def test_suspected_missing_translation_warning_not_blocking():
 
 def test_unregistered_english_warning_and_declared_retained_info():
     source = "Human"
-    # Empty declaration data skips quietly (no warning, no info).
-    assert check_english_status(source, "Human", []) == []
-    assert validate_entry(make_entry(source), "Human") == []
+    assert codes(check_english_status(source, "Human", [])) == ["es.unregistered_english"]
+    assert codes(validate_entry(make_entry(source), "Human")) == ["es.unregistered_english"]
+    assert check_english_status("<player>", "<player>", []) == []
     # Undeclared untranslated English -> quality warning.
     findings = check_english_status(source, "Human", ["Interference"])
     assert codes(findings) == ["es.unregistered_english"]
@@ -223,6 +223,13 @@ def test_unregistered_english_warning_and_declared_retained_info():
     assert check_english_status(source, "人类", ["Human"]) == []
     # Pure-CJK sources are never flagged.
     assert check_english_status("人类", "人类", []) == []
+
+
+def test_literal_escape_identity_and_multiplicity_are_protected():
+    source = r"First\nSecond\tThird\n"
+    assert any(finding.blocking for finding in validate_entry(make_entry(source), "第一第二第三"))
+    assert any(finding.blocking for finding in validate_entry(make_entry(source), r"第一\n第二\t第三"))
+    assert not any(finding.blocking for finding in validate_entry(make_entry(source), r"第一\n第二\t第三\n"))
 
 
 def test_terminology_deviation_with_glossary_and_empty_glossary_skips():
@@ -311,7 +318,7 @@ def test_source_changed_info_only_when_expected_source_given():
     assert findings[0].severity == "info"
     assert findings[0].is_valid is True
     assert findings[0].blocking is False
-    assert findings[0].details_params["reviewQueue"] is False
+    assert findings[0].details_params["reviewQueue"] is True
     assert findings[0].details_params["previousSource"] == "Old source text."
     assert check_source_changed("Same.", "Same.") == []
     # No recorded state -> quiet skip.
@@ -412,16 +419,14 @@ def test_validate_document_reports_parse_and_entry_findings():
     targets = {e.key: e.value for e in clean.entries}
     targets[dialog.key] = "你带着<commodity>抵达了<destination>。"
     assert [f for f in validate_document(clean, targets) if f.blocking] == []
-    assert validate_document(clean, targets) == []
+    assert codes(validate_document(clean, targets)) == ["es.unregistered_english"] * 2
 
 
 def test_validate_document_binding_and_info_paths():
     adapter = EndlessSkyAdapter()
     document = adapter.parse_text(MISSION_BLOCK, Path("zh_cn/human/intro missions.txt"),
                                   {"relative_path": "human/intro missions.txt"})
-    # Scanning the document as its own translation (untranslated English)
-    # stays quiet without declaration data.
-    assert validate_document(document) == []
+    assert codes(validate_document(document)) == ["es.unregistered_english"] * len(document.entries)
     # Declared retained English turns untranslated entries into info items.
     findings = validate_document(document, declared_retained=[
         e.value for e in document.entries])
@@ -430,14 +435,14 @@ def test_validate_document_binding_and_info_paths():
     # Source-change reporting via recorded state.
     stale = {e.key: e.value + " (old)" for e in document.entries}
     findings = validate_document(document, expected_sources=stale)
-    assert codes(findings) == ["es.source_changed"] * len(document.entries)
+    assert codes(findings) == ["es.unregistered_english", "es.source_changed"] * len(document.entries)
     # Every parsed entry carries bounded context, so no insufficient-context
     # info fires on a real adapter document.
     assert "es.insufficient_context" not in codes(findings)
     contextless = Entry("other.txt::/0::name:1", "text", 1, {})
     assert codes(validate_document(
         Document(document.path, document.source_text, (contextless,),
-                 document.metadata))) == ["es.insufficient_context"]
+                 document.metadata))) == ["es.unregistered_english", "es.insufficient_context"]
 
 
 def test_blocking_vs_non_blocking_grading():
@@ -468,9 +473,9 @@ def test_blocking_vs_non_blocking_grading():
         assert finding.severity == "info"
         assert finding.error_code in INFORMATIONAL_CODES
         assert finding.details_params["classification"] == CLASSIFICATION_INFORMATIONAL
-        assert finding.details_params["reviewQueue"] is False
+        assert finding.details_params["reviewQueue"] is (finding.error_code == "es.source_changed")
     # Every ES finding carries the es-v1 ruleset version in its projection.
     for finding in structural + quality + informational:
-        assert finding.ruleset_version == "es-v1"
-        assert finding.details_params["ruleset_version"] == "es-v1"
+        assert finding.ruleset_version == "es-v2"
+        assert finding.details_params["ruleset_version"] == "es-v2"
         assert finding.details_params["repairQueue"] is False

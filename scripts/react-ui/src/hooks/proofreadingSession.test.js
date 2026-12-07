@@ -63,4 +63,21 @@ describe('proofreadingSession', () => {
     expect(result.status).toBe('conflict');
     expect(result.rows[0].final_value).toBe('Disk');
   });
+
+  it('never applies an old or unversioned English draft to a new source', () => {
+    const rows = [{ entry_id: 'entry-0', row_type: 'translation', key: 'a', final_value: 'Disk' }];
+    for (const sourceRevision of ['old-source', undefined]) {
+      const result = restoreProofreadingRows({
+        rows, documentRevision: 'unchanged-target', sourceRevision: 'new-source',
+        snapshot: { documentRevision: 'unchanged-target', sourceRevision,
+          patches: [{ entry_id: 'entry-0', row_type: 'translation', key: 'a', final_value: 'Old draft' }] },
+      });
+      expect(result.status).toBe('conflict');
+      expect(result.rows[0].final_value).toBe('Disk');
+    }
+    const snapshot = createProofreadingSessionSnapshot({
+      fileInfo: { project_id: 'p', file_id: 'f', source_revision: 'source-1' }, rows: [],
+    });
+    expect(snapshot.sourceRevision).toBe('source-1');
+  });
 });

@@ -135,6 +135,29 @@ class TmReferenceService:
     # ------------------------------------------------------------------
     # Read access (reference lookups only)
     # ------------------------------------------------------------------
+    def context_matches(self, source: str, field_role: str = "", limit: int = 3) -> list[dict]:
+        """Read active exact-source precedents without creating or changing a database."""
+        path = Path(self._db_path).resolve()
+        if not path.is_file():
+            return []
+        try:
+            with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as connection:
+                connection.row_factory = sqlite3.Row
+                rows = connection.execute(
+                    "SELECT tm_variant_id, source, target, field_role, context_profile, provenance "
+                    "FROM tm_variants WHERE source = ? AND content_status = 'active' "
+                    "AND (field_role = ? OR field_role = '') "
+                    "ORDER BY CASE WHEN field_role = ? THEN 0 ELSE 1 END, tm_variant_id LIMIT ?",
+                    (source, field_role, field_role, max(1, min(limit, 10))),
+                ).fetchall()
+        except sqlite3.Error as exc:
+            raise ValueError("Historical translation reference is unreadable.") from exc
+        return [{**dict(row), "source": row["source"][:4000], "target": row["target"][:2000],
+                 "context_profile": row["context_profile"][:500], "provenance": row["provenance"][:500],
+                 "content_status": "active", "reference_only": True,
+                 "truncated": len(row["source"]) > 4000 or len(row["target"]) > 2000}
+                for row in rows]
+
     def lookup_by_source(self, source: str, limit: int = 10) -> list[dict]:
         """Exact source-text matches, active variants first.  Reference use."""
         with self._connect() as connection:

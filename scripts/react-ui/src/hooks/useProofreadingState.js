@@ -192,6 +192,8 @@ const useProofreadingState = () => {
                 project_id: editor.fileInfo.project_id,
                 file_id: editor.fileInfo.file_id,
                 base_revision: editor.documentRevision,
+                ...(editor.fileInfo.source_revision ? { source_revision: editor.fileInfo.source_revision } : {}),
+                ...(editor.fileInfo.config_revision ? { config_revision: editor.fileInfo.config_revision } : {}),
                 entries: editor.getRowsAsSaveEntries().map(entry => ({
                     key: entry.key,
                     translation: entry.value,

@@ -291,7 +291,7 @@ def test_translate_job_saves_good_translations_updates_alerts_and_prompts(
     zh_before = es.zh_file.read_bytes()
     # 起点告警（无词表扫描）：空词槽 + 空白异常。
     assert {item["error_code"] for item in _issues(client, es)["issues"]} == {
-        "es.suspected_missing_translation", "es.whitespace_anomaly"}
+        "es.suspected_missing_translation", "es.whitespace_anomaly", "es.unregistered_english"}
 
     prompts: list = []
     _patch_provider(monkeypatch, _fake_transport(GOOD_TRANSLATIONS, prompts))

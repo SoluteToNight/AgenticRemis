@@ -221,6 +221,8 @@ def _save_body(es, payload, entries):
         "file_id": es.file_id,
         "approved": True,               # schemas/proofreading.py:34 约束
         "base_revision": payload["document_revision"],
+        "source_revision": payload["source_revision"],
+        "config_revision": payload["config_revision"],
         "entries": entries,
     }
 
@@ -361,7 +363,7 @@ def test_agent_save_rejects_changed_frozen_english_source_until_restored(client,
     conflict = client.post("/api/agent/proofread/save", json=body)
     assert conflict.status_code == 409
     assert conflict.json()["detail"]["code"] == "proofreading_revision_conflict"
-    assert "frozen English source" in conflict.json()["detail"]["message"]
+    assert "English source" in conflict.json()["detail"]["message"]
     assert es.zh_file.read_bytes() == zh_before  # 目标文件未被触碰
 
     es.en_file.write_bytes(es.source_bytes)  # 恢复冻结的英文源

@@ -240,7 +240,7 @@ class EndlessSkyScanService:
         target_lang: str = "zh-CN",
         glossary: Optional[Mapping[str, str]] = None,
         declared_retained: Iterable[str] = (),
-        policy_fingerprint: str = "",
+        policy_fingerprint: str = "", on_source=None,
     ) -> ScanReport:
         """Scan ``project`` (registered project record) over ``file_scope``.
 
@@ -312,6 +312,7 @@ class EndlessSkyScanService:
                 expected_sources=source_state.get("files", {}).get(item.file_name, {}),
                 previous_records=previous_by_file.get(
                     item.file_name.replace("\\", "/").casefold(), []),
+                on_source=on_source,
             )
             outcomes.append(outcome)
             records_by_file[item.file_name.replace("\\", "/").casefold()] = records
@@ -555,6 +556,7 @@ class EndlessSkyScanService:
         declared_retained: Sequence[str],
         expected_sources: Mapping[str, str] | None = None,
         previous_records: List[Dict[str, Any]],
+        on_source=None,
     ) -> Tuple[FileScanOutcome, List[Dict[str, Any]]]:
         base = FileScanOutcome(file_name=file_name, file_id=file_id,
                                file_path=str(target_path))
@@ -576,9 +578,10 @@ class EndlessSkyScanService:
             base.active_issues = len(previous_records)
             return base, list(previous_records)
 
+        required = on_source(file_name, source_doc, expected_sources or {}) if on_source else {}
         findings = self._file_findings(source_doc, target_doc, target_text,
                                        glossary, declared_retained,
-                                       expected_sources=expected_sources or {})
+                                       expected_sources=expected_sources or {}, required_reviews=required)
         source_by_key = {entry.key: entry for entry in source_doc.entries}
         target_by_key = {entry.key: entry for entry in target_doc.entries}
         payloads = self._dedupe_by_issue_id([
@@ -630,7 +633,7 @@ class EndlessSkyScanService:
     def _file_findings(self, source_doc: Document, target_doc: Document,
                        target_text: str, glossary: Mapping[str, str],
                        declared_retained: Sequence[str],
-                       expected_sources: Mapping[str, str] | None = None) -> List[Any]:
+                       expected_sources: Mapping[str, str] | None = None, required_reviews=None) -> List[Any]:
         """Run the batch-① rules over one source/target pair of documents.
 
         ``expected_sources`` maps entry keys to the source text the current
@@ -653,6 +656,13 @@ class EndlessSkyScanService:
                                            declared_retained=declared_retained,
                                            expected_source=expected_map.get(entry.key)))
             findings.extend(check_insufficient_context(entry))
+            if ((required_reviews or {}).get(entry.key) == sha256_text(entry.value)
+                    and expected_map.get(entry.key, entry.value) == entry.value):
+                from scripts.core.game_adapters.endless_sky_rules import _finding, CLASSIFICATION_INFORMATIONAL
+                findings.append(_finding(CLASSIFICATION_INFORMATIONAL, "es.review_required",
+                                         "This source revision still requires a complete human review result.",
+                                         key=entry.key, line_number=entry.line_number,
+                                         params={"reviewQueue": True, "reason": "source_changed"}))
         return findings
 
     def _finding_payload(

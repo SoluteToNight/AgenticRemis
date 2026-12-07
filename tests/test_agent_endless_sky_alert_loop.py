@@ -252,6 +252,8 @@ def _save(client, es, entries, *, base_revision=None):
         "file_id": es.file_id,
         "approved": True,
         "base_revision": base_revision,
+        "source_revision": hashlib.sha256(es.en_file.read_bytes()).hexdigest(),
+        "config_revision": client.get(f"/api/proofread/{es.project_id}/{es.file_id}/revision").json()["config_revision"],
         "entries": entries,
     })
 
@@ -276,7 +278,7 @@ def test_full_agent_chain_without_provider_and_idempotent_rescan(client, es_aler
 
     # ① 扫描：完成范围、计数、失败文件。
     report = _scan(client, es)
-    assert report["ruleset_version"] == "es-v1"
+    assert report["ruleset_version"] == "es-v2"
     assert [item["file_name"] for item in report["scanned_files"]] == [FILE_NAME]
     assert report["failed_files"] == []
     assert report["sidecar_updated"] is True
@@ -295,7 +297,7 @@ def test_full_agent_chain_without_provider_and_idempotent_rescan(client, es_aler
     # ② 列告警：全文 ID 不截断，blocking 与 ruleset_version 随载荷返回。
     payload = _issues(client, es)
     assert payload["total"] == 4
-    assert payload["ruleset_version"] == "es-v1"
+    assert payload["ruleset_version"] == "es-v2"
     for item in payload["issues"]:
         assert len(item["issue_id"]) == 64
         assert len(item["observation_fingerprint"]) == 64
@@ -401,7 +403,7 @@ def test_full_agent_chain_without_provider_and_idempotent_rescan(client, es_aler
                       fingerprint="0" * 64)
     assert stale.status_code == 409
     assert stale.json()["detail"]["code"] == "es_decision_stale"
-    missing = _decision(client, es, {"issue_id": "f" * 64}, decision="ignored", reason="x")
+    missing = _decision(client, es, {"issue_id": "f" * 64}, decision="ignored", reason="x", fingerprint="0" * 64)
     assert missing.status_code == 404
     assert missing.json()["detail"]["code"] == "es_issue_not_found"
 

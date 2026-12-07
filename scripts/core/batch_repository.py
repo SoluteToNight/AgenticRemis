@@ -24,12 +24,16 @@ class BatchRepository:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.transaction() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1):
+            if version not in (0, 1, 2, 3):
                 raise BatchConflict("unsupported_batch_schema", "Batch database is newer than this build.")
             db.execute("CREATE TABLE IF NOT EXISTS batch_records (id TEXT PRIMARY KEY, kind TEXT NOT NULL, project_id TEXT NOT NULL, body TEXT NOT NULL, updated REAL NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS batch_intents (project_id TEXT NOT NULL, idempotency_key TEXT NOT NULL, plan_id TEXT NOT NULL UNIQUE, fingerprint TEXT NOT NULL, job_id TEXT NOT NULL UNIQUE, PRIMARY KEY(project_id,idempotency_key))")
             db.execute("CREATE INDEX IF NOT EXISTS ix_batch_records_kind_project ON batch_records(kind,project_id,updated)")
-            db.execute("PRAGMA user_version=1")
+            from .endless_sky_review_schema import migrate_review_ledger
+            migrate_review_ledger(db)
+            from .endless_sky_coverage_schema import migrate_coverage_ledger
+            migrate_coverage_ledger(db)
+            db.execute("PRAGMA user_version=3")
 
     @contextmanager
     def transaction(self):

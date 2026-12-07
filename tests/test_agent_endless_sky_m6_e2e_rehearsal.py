@@ -301,11 +301,17 @@ def _revision(client, es) -> str:
 
 def _save_manual(client, es, entries, *, base_revision):
     """External-Agent manual revision over the same file (§4.4 save route)."""
+    context = client.post("/api/agent/endless-sky/context", json={
+        "project_id": es.project_id, "file_id": es.file_id,
+        "key": EndlessSkyAdapter().parse(es.en_file).entries[0].key,
+        "glossary": GLOSSARY, "declared_retained": DECLARED_RETAINED}).json()
     return client.post("/api/agent/endless-sky/save", json={
         "project_id": es.project_id,
         "file_id": es.file_id,
         "approved": True,
         "base_revision": base_revision,
+        "source_revision": hashlib.sha256(es.en_file.read_bytes()).hexdigest(),
+        "config_revision": context["config_revision"],
         "glossary": GLOSSARY,
         "declared_retained": DECLARED_RETAINED,
         "entries": entries,

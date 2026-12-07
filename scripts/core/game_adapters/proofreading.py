@@ -40,8 +40,13 @@ async def get_proofread_data(service, project, target_file_path, file_id):
     adapter = resource_adapter(project["game_id"])
     target = Path(target_file_path)
     document = adapter.parse(target)
-    _, language, source = _binding(project, target, adapter)
+    source_file, language, source = _binding(project, target, adapter)
     _, record = output_record(target)
+    context = {}
+    if adapter.id == "endless_sky":
+        from scripts.core.services.endless_sky_project_context import EndlessSkyProjectContextService
+        settings = EndlessSkyProjectContextService(service.project_manager.db_path).resolve(project)
+        context["config_revision"] = settings.revision
     pending = {entry["key"] for entry in record.get("entries", []) if entry.get("needs_review")}
     rows = [{"entry_id": f"entry-{index}", "row_type": "translation",
              "line_number": entry.line_number, "key": entry.key,
@@ -56,7 +61,8 @@ async def get_proofread_data(service, project, target_file_path, file_id):
                          "translation": r["final_value"], "line_number": r["line_number"]} for r in rows],
             "file_content": document.source_text, "ai_content": document.source_text,
             "final_content": document.source_text,
-            "document_revision": hashlib.sha256(target.read_bytes()).hexdigest()}
+            "document_revision": hashlib.sha256(target.read_bytes()).hexdigest(),
+            "source_revision": hashlib.sha256(source_file.read_bytes()).hexdigest(), **context}
 
 
 def _verify_frozen_source(adapter, target: Path, source_file: Path) -> None:
@@ -149,7 +155,7 @@ def _record_es_save_provenance(adapter, project, target: Path,
 
 
 async def save_proofread_data(service, project, target_file_path, file_id,
-                              entries_list, structure_patches=None):
+                              entries_list, structure_patches=None, *, source_revision=""):
     if structure_patches:
         raise ValueError("Game resource structure is preserved; edit translation values only")
     adapter = resource_adapter(project["game_id"])
@@ -163,6 +169,13 @@ async def save_proofread_data(service, project, target_file_path, file_id,
         raise ValueError("Source resources are read-only; edit a translation package")
     document = adapter.parse(target)
     source_file, language, source = _binding(project, target, adapter)
+    if adapter.id == "endless_sky":
+        from scripts.core.services.proofreading_service import ProofreadingDataError, ProofreadingConflictError
+        if not source_revision:
+            raise ProofreadingDataError("source_revision_required",
+                                        "Reload proofreading context and provide source_revision.", status_code=428)
+        if hashlib.sha256(source_file.read_bytes()).hexdigest() != source_revision:
+            raise ProofreadingConflictError("The English source changed after review context was loaded.")
     _verify_frozen_source(adapter, target, source_file)
     values = {entry.key: entry.value for entry in document.entries}
     submitted = [str(entry.get("key", "")) for entry in entries_list]

@@ -208,9 +208,12 @@ async def test_paired_registration_creates_real_read_only_project(
         await proofreading_adapter.save_proofread_data(
             proofreading, project, source_record["file_path"], source_record["file_id"],
             [{"key": "anything", "translation": "改源文件"}])
-    assert await proofreading.save_proofread_data(
-        report["project_id"], source_record["file_id"],
-        [{"key": "anything", "translation": "改源文件"}]) is False
+    from scripts.core.services.proofreading_service import ProofreadingDataError
+    with pytest.raises(ProofreadingDataError) as rejected:
+        await proofreading.save_proofread_data(
+            report["project_id"], source_record["file_id"],
+            [{"key": "anything", "translation": "改源文件"}])
+    assert rejected.value.code == "source_is_readonly"
 
 
 # ---------------------------------------------------------------------------
@@ -418,7 +421,8 @@ async def _imported_stack(service, archive, es_input, tmp_path):
 async def _adapter_save(proofreading, project, zh_record, items):
     from scripts.core.game_adapters import proofreading as proofreading_adapter
     return await proofreading_adapter.save_proofread_data(
-        proofreading, project, zh_record["file_path"], zh_record["file_id"], items)
+        proofreading, project, zh_record["file_path"], zh_record["file_id"], items,
+        source_revision=sha256_file(Path(project["source_path"]) / "data" / "substitutions.txt"))
 
 
 async def test_save_allows_empty_candidate_for_variable_source(
@@ -450,6 +454,7 @@ async def test_save_allows_empty_candidate_for_variable_source(
 async def test_save_rejects_variable_dropping_candidate_with_key_and_reason(
         service, archive, es_input, tmp_path):
     from scripts.core.services.proofreading_service import ProofreadingDataError
+    from scripts.core.services.endless_sky_agent_errors import EndlessSkyAgentError
 
     report, project, zh_record, proofreading = await _imported_stack(
         service, archive, es_input, tmp_path)
@@ -472,9 +477,12 @@ async def test_save_rejects_variable_dropping_candidate_with_key_and_reason(
 
     # The service layer re-raises the typed error instead of folding it into
     # a reason-less False (which upstream turns into 500 es_save_failed).
-    with pytest.raises(ProofreadingDataError) as service_exc:
+    with pytest.raises(EndlessSkyAgentError) as service_exc:
         await proofreading.save_proofread_data(
             report["project_id"], zh_record["file_id"],
-            [{"key": key, "translation": "欢迎光临。"}])
-    assert service_exc.value.message == excinfo.value.message
+            [{"key": key, "translation": "欢迎光临。"}], [], sha256_file(target_path),
+            config_revision=(await proofreading.get_document_revision(report["project_id"], zh_record["file_id"]))["config_revision"],
+            source_revision=sha256_file(Path(project["source_path"]) / "data" / "substitutions.txt"))
+    assert service_exc.value.code == "es_structural_rejected"
+    assert any(item["key"] == key for item in service_exc.value.extra["findings"])
     assert target_path.read_bytes() == before

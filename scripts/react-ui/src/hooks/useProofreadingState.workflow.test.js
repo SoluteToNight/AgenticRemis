@@ -83,6 +83,20 @@ describe('useProofreadingState workflow', () => {
     expect(result.current.validationResults[0].key).toBe('demo.key:0');
   });
 
+  it('forwards the English revision loaded with an Endless Sky document', async () => {
+    editorState.fileInfo.source_revision = 'source-revision-1';
+    api.post.mockResolvedValue({ data: { document_revision: 'revision-2' } });
+    try {
+      const { result } = renderHook(() => useProofreadingState());
+      await act(async () => result.current.confirmSave(true));
+      expect(api.post).toHaveBeenCalledWith('/api/proofread/save', expect.objectContaining({
+        source_revision: 'source-revision-1',
+      }));
+    } finally {
+      delete editorState.fileInfo.source_revision;
+    }
+  });
+
   it('normalizes wrapped validation issues and ignores malformed issue records', async () => {
     api.post.mockResolvedValue({
       data: {

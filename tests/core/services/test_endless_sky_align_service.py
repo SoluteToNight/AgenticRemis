@@ -781,7 +781,9 @@ async def test_save_revision_clears_source_changed_review_item(
         project_manager=manager, archive_manager=archive))
     result = await agent.save_revision(
         imported["project_id"], translation["file_id"],
-        [{"key": issue_key, "translation": "特拉"}], base_revision)
+        [{"key": issue_key, "translation": "特拉"}], base_revision,
+        config_revision=(await agent.entry_context(imported["project_id"], translation["file_id"], issue_key))["config_revision"],
+        source_revision=hashlib.sha256((tree_root / "data" / REAL_PAIR[0]).read_bytes()).hexdigest())
     assert result["status"] == "success", result
 
     # 保存后：provenance 刷新为新原文，局部复扫已把 es.source_changed 清出队列。

@@ -190,7 +190,7 @@ def test_scan_persists_review_payload_with_blocking_and_quality_grading(tmp_path
 
     assert report.project_id == "proj-1"
     assert report.target_lang == "zh-CN"
-    assert report.ruleset_version == "es-v1"
+    assert report.ruleset_version == "es-v2"
     assert [o.file_name for o in report.scanned_files] == [FILE_NAME]
     assert report.failed_files == []
     assert report.sidecar_updated is True
@@ -204,7 +204,7 @@ def test_scan_persists_review_payload_with_blocking_and_quality_grading(tmp_path
     assert structural["blocking"] is True
     assert structural["severity"] == "error"
     assert structural["status"] == "detected"
-    assert structural["ruleset_version"] == "es-v1"
+    assert structural["ruleset_version"] == "es-v2"
     assert structural["details_params"]["classification"] == "validation_failure"
     assert structural["details_params"]["reviewQueue"] is False
     assert structural["details_params"]["repairQueue"] is False

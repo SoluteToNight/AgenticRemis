@@ -12,6 +12,7 @@ from scripts.core.loc_parser import unescape_value
 from scripts.utils.i18n_utils import iso_to_paradox
 from scripts.schemas.common import LanguageCode
 from scripts.core import surviving_mars_csv
+from scripts.core.services.endless_sky_agent_errors import EndlessSkyAgentError
 
 logger = logging.getLogger(__name__)
 
@@ -401,8 +402,16 @@ class ProofreadingService:
         return project, target_file_path
 
     async def get_document_revision(self, project_id: str, file_id: str) -> Dict[str, str]:
-        _, target_file_path = await self._resolve_target_file_path(project_id, file_id)
-        return {"document_revision": _file_revision(target_file_path)}
+        project, target_file_path = await self._resolve_target_file_path(project_id, file_id)
+        result = {"document_revision": _file_revision(target_file_path)}
+        if project.get("game_id") == "endless_sky":
+            from scripts.core.game_adapters.proofreading import _binding
+            from scripts.core.game_adapters.endless_sky import EndlessSkyAdapter
+            source, _, _ = _binding(project, Path(target_file_path), EndlessSkyAdapter())
+            result["source_revision"] = _file_revision(str(source))
+            from scripts.core.services.endless_sky_project_context import EndlessSkyProjectContextService
+            result["config_revision"] = EndlessSkyProjectContextService(self.project_manager.db_path).resolve(project).revision
+        return result
 
     def _detect_paradox_language(self, target_file_path: str, filename: str) -> str:
         current_lang = "english"
@@ -554,6 +563,24 @@ class ProofreadingService:
                 status_code=500,
             ) from e
 
+    async def _save_endless_sky(self, project, file_id, target, entries, patches,
+                                base_revision, source_revision, idempotency_key, config_revision):
+        if patches:
+            raise ProofreadingDataError("structure_patches_rejected",
+                                        "Endless Sky resource structure is protected.", status_code=422)
+        from scripts.core.services.endless_sky_durable_save import EndlessSkyDurableSave
+        return await EndlessSkyDurableSave(self, project).save(
+            file_id, target, entries, base_revision, source_revision,
+            idempotency_key=idempotency_key, config_revision=config_revision)
+
+    async def _save_target(self, project_id, file_id):
+        project = await self.project_manager.get_project(project_id)
+        files = await self.project_manager.get_project_files(project_id)
+        target = next((item for item in files if item['file_id'] == file_id), None)
+        if not project or not target or not os.path.exists(target['file_path']):
+            return project, None
+        return project, target['file_path']
+
     async def save_proofread_data(
         self,
         project_id: str,
@@ -561,21 +588,18 @@ class ProofreadingService:
         entries_list: List[Dict],
         structure_patches: List[Dict[str, Any]] = None,
         base_revision: str = None,
+        source_revision: str = "", idempotency_key: str = "",
+        config_revision: str = "",
     ) -> Dict[str, Any] | bool:
-        """
-        Saves user-corrected translations back to the target file.
-        """
+        """Save user corrections through the game's controlled write path."""
         try:
-            project = await self.project_manager.get_project(project_id)
-            files = await self.project_manager.get_project_files(project_id)
-            target_file = next((f for f in files if f['file_id'] == file_id), None)
-
-            if not project or not target_file:
+            project, target_file_path = await self._save_target(project_id, file_id)
+            if target_file_path is None:
                 return False
-
-            target_file_path = target_file['file_path']
-            if not os.path.exists(target_file_path):
-                return False
+            if project.get("game_id") == "endless_sky":
+                return await self._save_endless_sky(project, file_id, target_file_path, entries_list,
+                                                   structure_patches, base_revision, source_revision,
+                                                   idempotency_key, config_revision)
             current_revision = _file_revision(target_file_path)
             if base_revision and current_revision != base_revision:
                 raise ProofreadingConflictError(
@@ -585,7 +609,8 @@ class ProofreadingService:
             if resource_adapter(project.get("game_id")):
                 from scripts.core.game_adapters.proofreading import save_proofread_data
                 return await save_proofread_data(self, project, target_file_path, file_id,
-                                                 entries_list, structure_patches)
+                                                 entries_list, structure_patches,
+                                                 source_revision=source_revision)
             if surviving_mars_csv.is_table_file(target_file_path):
                 from scripts.core.services.surviving_mars_proofreading import save_proofread_data
                 return await save_proofread_data(
@@ -670,6 +695,8 @@ class ProofreadingService:
             # Business validation failures (entry key + concrete reason) must
             # reach the caller; folding them into False would surface upstream
             # as a reason-less save failure.
+            raise
+        except EndlessSkyAgentError:
             raise
         except Exception as e:
             logger.error(f"ProofreadingService: Save failed: {e}", exc_info=True)

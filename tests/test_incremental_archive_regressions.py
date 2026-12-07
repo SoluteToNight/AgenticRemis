@@ -39,6 +39,22 @@ def test_archive_preserves_semantic_trailing_line_breaks(temp_archive_db, ending
                                diff.build_history_index(entries))[0] == "unchanged"
 
 
+def test_equal_timestamps_do_not_select_an_older_larger_translation_baseline(temp_archive_db):
+    mod_id = temp_archive_db.get_or_create_mod_entry("Tie", "tie-project")
+    versions = []
+    for keys in (["a", "b", "c"], ["new"]):
+        files = [{"filename": "file.txt", "file_path": "file.txt", "texts_to_translate": keys,
+                  "key_map": [{"key_part": key} for key in keys]}]
+        version = temp_archive_db.create_source_version(mod_id, files)
+        temp_archive_db.archive_translated_results(version, {"file.txt": keys}, files, "zh-CN")
+        versions.append(version)
+    temp_archive_db.connection.execute("UPDATE source_versions SET created_at='2026-11-17 12:00:00'")
+    temp_archive_db.connection.execute("UPDATE translated_entries SET last_translated_at='2026-11-17 12:00:00'")
+    temp_archive_db.connection.commit()
+    assert temp_archive_db.get_latest_version(project_id="tie-project", language="zh-CN")["id"] == versions[-1]
+    assert [row["key"] for row in temp_archive_db.get_entries(project_id="tie-project", language="zh-CN")] == ["new"]
+
+
 def test_get_entries_prefers_most_recent_translation_baseline(temp_archive_db):
     mod_id = temp_archive_db.get_or_create_mod_entry("ArchiveMod", "archive-mod-project")
 

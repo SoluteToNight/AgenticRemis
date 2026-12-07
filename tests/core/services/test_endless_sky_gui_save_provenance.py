@@ -170,7 +170,9 @@ async def test_gui_save_refreshes_source_binding_and_next_scan_clears_the_alert(
     # GUI 保存链路（无 agent 参与）：修复该 key 的译文。
     result = await service.save_proofread_data(
         es["imported"]["project_id"], translation["file_id"],
-        [{"key": es["issue_key"], "translation": "特拉"}], [], base_revision)
+        [{"key": es["issue_key"], "translation": "特拉"}], [], base_revision,
+        config_revision=(await service.get_document_revision(es["imported"]["project_id"], translation["file_id"]))["config_revision"],
+        source_revision=hashlib.sha256((tree_root / "data" / REAL_PAIR[0]).read_bytes()).hexdigest())
     assert result and result.get("status") == "success", result
     assert "特拉" in zh_path.read_text(encoding="utf-8")
 
@@ -226,7 +228,9 @@ async def test_gui_save_of_unaligned_project_leaves_no_stale_binding(
 
     result = await service.save_proofread_data(
         imported["project_id"], translation["file_id"],
-        [{"key": entry.key, "translation": entry.value}], [], base_revision)
+        [{"key": entry.key, "translation": entry.value}], [], base_revision,
+        config_revision=(await service.get_document_revision(imported["project_id"], translation["file_id"]))["config_revision"],
+        source_revision=hashlib.sha256(source_path.read_bytes()).hexdigest())
     assert result and result.get("status") == "success", result
 
     state = load_source_state(tree_root)
