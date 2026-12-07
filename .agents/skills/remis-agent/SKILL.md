@@ -34,10 +34,13 @@ Keep the run ID and progress in the parent chat. Each worker reads its own batch
 and submits its translations directly to Remis.
 
 For Endless Sky projects, both `translation_runs` (Codex subagent batch translation
-with automatic ES terminology discovery and disambiguation) and `endless_sky_review`
+with automatic ES terminology discovery, disambiguation, incremental mode, semantic-unit
+grouping, `翻译依据` evidence, and M1 in-place apply) and `endless_sky_review`
 (`/api/agent/endless-sky/reviews`, frozen-unit human/agent review, coverage, queue,
-and durable save/rollback) are available. Read `docs/endless-sky-external-review.md`
-for the ES review workflow.
+external-output observe/accept, audit, and durable save/rollback) plus fast Git
+release-tag packaging (`/api/agent/endless-sky/package-release`) are available.
+Main agents should read `docs/endless-sky-agent-runbook.md`; translation/review
+subagents should be given `docs/endless-sky-subagent-prompt.md`.
 
 
 Treat Remis as the execution plane. Use Codex to understand intent, inspect the
