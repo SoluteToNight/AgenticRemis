@@ -418,11 +418,15 @@ class EndlessSkyImportService:
                   "source_snapshot_ref": reference}
         archived = self._verify_archive(archive_service, upload.get("version_id"),
                                         bound.empty_translations)
-        if archived["archived_row_count"] != upload.get("match_count"):
+        import_archived = self._verify_archive(archive_service, upload.get("import_version_id"), [])
+        expected_rows = import_archived["archived_row_count"]
+        if expected_rows is None:
+            expected_rows = upload.get("match_count")
+        if archived["archived_row_count"] != expected_rows or archived["archived_row_count"] < (upload.get("match_count") or 0):
             raise EndlessSkyImportError(
                 "archive_row_mismatch",
                 f"Archive holds {archived['archived_row_count']} rows for version "
-                f"{upload.get('version_id')} but reported {upload.get('match_count')} matches")
+                f"{upload.get('version_id')} but expected {expected_rows} (matched {upload.get('match_count')})")
         return upload, archived
 
     @staticmethod
