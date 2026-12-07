@@ -57,6 +57,7 @@ from scripts.schemas.agent_endless_sky import (
     AgentEndlessSkySaveRequest,
     AgentEndlessSkyScanRequest,
     AgentEndlessSkyTranslateJobRequest,
+    AgentEndlessSkyPackageReleaseRequest,
     AgentEndlessSkyRecoverRequest,
 )
 from scripts.shared.services import proofreading_service
@@ -352,3 +353,23 @@ async def translate_endless_sky_job(request: AgentEndlessSkyTranslateJobRequest)
     except EndlessSkyTranslationError as exc:
         raise HTTPException(status_code=exc.status_code, detail=_detail(
             exc.code, exc.message)) from exc
+
+
+@router.post("/endless-sky/package-release")
+async def package_endless_sky_release(request: AgentEndlessSkyPackageReleaseRequest):
+    """Package a zh_cn translation tree aligned to a specific Git release tag
+    while keeping incremental translation tracking the latest upstream commit."""
+    from scripts.core.services.endless_sky_release_package import EndlessSkyReleasePackager
+    try:
+        return await EndlessSkyReleasePackager(_service()).package_release(
+            request.project_id,
+            request.git_repo_path,
+            request.release_tag,
+            request.output_dir,
+            language=request.language,
+            create_zip=request.create_zip,
+            approved=request.approved,
+        )
+    except EndlessSkyAgentError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=_detail(
+            exc.code, exc.message, exc.extra)) from exc

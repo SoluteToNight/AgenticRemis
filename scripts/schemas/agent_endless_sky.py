@@ -8,7 +8,7 @@ without one (review §5, 末段: provider 未配置不应成为前置条件).
 """
 from typing import Dict, List, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from scripts.schemas.proofreading import AgentSaveProofreadingRequest, ProofreadingEntry
 
@@ -132,6 +132,17 @@ class AgentEndlessSkyTranslateJobRequest(BaseModel):
     model: str = ""
 
 
+class AgentEndlessSkyPackageReleaseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    project_id: str = Field(min_length=1)
+    git_repo_path: str = Field(min_length=1)
+    release_tag: str = Field(min_length=1)
+    output_dir: str = Field(min_length=1)
+    language: str = "zh-CN"
+    create_zip: bool = True
+    approved: bool = False
+
+
 __all__ = [
     "AgentEndlessSkyScanRequest",
     "AgentEndlessSkyContextRequest",
@@ -139,5 +150,6 @@ __all__ = [
     "AgentEndlessSkyDecisionRequest",
     "AgentEndlessSkyAlignRequest",
     "AgentEndlessSkyTranslateJobRequest",
+    "AgentEndlessSkyPackageReleaseRequest",
     "ProofreadingEntry",
 ]
