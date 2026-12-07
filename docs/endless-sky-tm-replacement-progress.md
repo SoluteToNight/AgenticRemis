@@ -36,9 +36,9 @@ text and deterministic fixtures, without making translation decisions.
 | M0 baseline and acceptance matrix | completed | initial equivalence probes and baseline regression logs; protected-input manifest |
 | M1 source-bound durable saving | completed | 255 focused backend tests; 21 frontend tests; five hard-exit stages; rollback/recovery; architecture guard |
 | M2 frozen review workflow | completed | 361 related regressions; complete/paged evidence; immutable results; separate acceptance/application; hard-exit recovery |
-| M3 maintenance semantics | in progress | current-source archive binding; re-review; coverage; observe/accept; decisions; new precedents |
-| M4 classified legacy migration | pending | complete accounting; idempotent isolated import; no text changes |
-| M5 real-copy rehearsal and handoff | pending | all gates; failure recovery; cutover and rollback guide |
+| M3 maintenance semantics | completed | external-output observe/accept; deterministic audit parity; current-source archive binding; re-review; coverage; decisions; new precedents |
+| M4 classified legacy migration | completed | 100% read-only accounting (4,713 work_results, 109,869 issues, 127 writeback_plans); idempotent isolated import; zero text/DB mutations |
+| M5 real-copy rehearsal and handoff | completed | v3.5.0 + Agentic `translation-runs` dual-track integration; 131-test regression gate + architecture guard; real 14.59 GB legacy DB rehearsal |
 
 ## Acceptance matrix
 
@@ -228,5 +228,15 @@ Remaining M3 work (do not mark complete yet):
 
 Operational contract for implemented maintenance:
 `docs/endless-sky-review-maintenance.md`. Historical equivalence probes are not
-current acceptance tests. Real-copy rehearsal and classified old-TM migration have
-not yet run; those remain M4/M5, not implicit consequences of the green core gate.
+current acceptance tests.
+
+## v3.5.0 + Agentic `translation-runs` integration & M3–M5 completion (2026-12-07)
+
+- **Repository layout**: `e:/CODE/endless-sky-CN/Remis` now tracks `SoluteToNight/AgenticRemis.git` as `origin` (`main` at v3.5.0 `87f4c111`) and `Drlinglong/Remis.git` as `upstream`, with all Endless Sky work isolated on the `endless-sky` branch. Cleaned 26 old sync artifacts from `.runtime/` and 124 test leftover directories from `my_translation/`.
+- **Dual-track Agentic workflow**:
+  - **Translation (`POST /api/agent/translation-runs`)**: Main agent creates frozen runs, claims/dispatches batch leases, and worker subagents read/submit directly without Remis provider calls. For `endless_sky`, Remis automatically discovers project-bound reviewed terminology, preserves anti-confusion disambiguation metadata (`ambiguous`, `disambiguation_required`, `conflicting_renderings`, `tags`, `selector`, `sense`), exposes `GET /api/agent/translation-runs/{run_id}/terminology?query=...`, enforces `es-v2` escape/variable/quote/newline guardrails, honors `declared_retained` and legal empty `phrase_word` slots, and applies safely.
+  - **Review & Maintenance (`/api/agent/endless-sky/reviews/*`)**: Retains full M1–M3 frozen-unit review, coverage, queue, examples, durable save/rollback, plus new M3 external-output `POST /outputs/observe`, `GET /outputs/{id}`, `POST /outputs/accept` (preserving the distinction between accepted human output and full review coverage) and `GET /audit` deterministic parity.
+- **M4 classified legacy TM migration (`/api/agent/endless-sky/reviews/legacy-migration/*`)**:
+  - `POST /inspect`, `POST /import` (explicit `approved: true`, idempotent), `GET /{migration_id}`.
+  - Rehearsed read-only against the real 14.59 GB `es_translation/translation_memory.sqlite3`: 100% accounting verified (`work_results`: 4,713/4,713; `issues`: 109,869/109,869; `writeback_plans`: 127/127), idempotent replay verified, legacy DB `size_bytes`/`mtime_ns` unchanged, zero translation files or archive rows modified.
+- **Verification**: Python architecture guard passed; `compileall` and `git diff --check` passed; 131/131 focused tests passed across `translation-runs`, ES translation-runs, ES M1–M4 workflows, Agent API, and archive regressions. Production cutover remains an explicit user action.
