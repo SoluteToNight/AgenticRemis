@@ -33,6 +33,24 @@ def write(path: Path, text: str) -> Path:
     return path
 
 
+def test_ui_messages_and_capacity_names_keep_functional_tokens(adapter, tmp_path):
+    source = (
+        'message "test event"\n'
+        '\ttext "Ready."\n'
+        '\tcategory "normal"\n'
+        '\tphrase "alternatives"\n'
+        '"display capacities"\n'
+        '\t"outfit space" "outfit space free:"\n'
+        '\t\trequired\n'
+    )
+    path = write(tmp_path / "data" / "_ui" / "versioned.txt", source)
+    document = adapter.parse(path)
+    assert [entry.value for entry in document.entries] == ["Ready.", "outfit space free:"]
+    translations = dict(zip((entry.key for entry in document.entries), ["已就绪。", "剩余装备空间："]))
+    output = next(iter(adapter.render(document, translations, {"code": "zh-CN"}).values()))
+    assert output == source.replace("Ready.", "已就绪。").replace("outfit space free:", "剩余装备空间：")
+
+
 # Transcribed from es_translation/data/human/hails.txt:14-27 (phrase
 # "ship bribe rejection") and lines 415-418 (replace rules).
 HAILS_PHRASE = (

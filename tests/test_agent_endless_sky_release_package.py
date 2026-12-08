@@ -3,10 +3,19 @@ import subprocess
 import zipfile
 from pathlib import Path
 
+import pytest
+
 from tests.test_agent_endless_sky_translate_job import (
     archive, client, es_translate_project, isolated_db, workspace, FILE_NAME,
 )
 from tests.test_agent_endless_sky_review_workflow import review_storage, replace_fixture_files
+
+
+@pytest.fixture(autouse=True)
+def release_snapshot_storage(monkeypatch, tmp_path):
+    from scripts.core.services import endless_sky_release_package
+
+    monkeypatch.setattr(endless_sky_release_package, "APP_DATA_DIR", str(tmp_path / "app-data"))
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -54,6 +63,7 @@ def test_package_release_aligns_to_git_tag_without_touching_head(client, es_tran
     es = es_translate_project
     repo = tmp_path / "es_git_repo"
     _create_es_git_repo(repo)
+    _git(repo, "config", "core.autocrlf", "true")
 
     # Project's live tree matches HEAD (so "Stable Mission" is translated, "Changed Later" has new HEAD text).
     head_src = (
@@ -91,6 +101,7 @@ def test_package_release_aligns_to_git_tag_without_touching_head(client, es_tran
         "release_tag": "v0.10.14",
         "output_dir": str(out_dir),
         "create_zip": True,
+        "create_source_zip": True,
         "approved": True,
     })
     assert resp.status_code == 200, resp.text
@@ -112,3 +123,47 @@ def test_package_release_aligns_to_git_tag_without_touching_head(client, es_tran
     assert zip_path.is_file()
     with zipfile.ZipFile(zip_path) as zf:
         assert "human/missions.txt" in zf.namelist()
+
+    request = {
+        "project_id": es.project_id,
+        "git_repo_path": str(repo),
+        "release_tag": "HEAD",
+        "expected_commit_sha": head_before,
+        "output_dir": str(tmp_path / "next-version"),
+        "create_source_zip": True,
+        "approved": True,
+    }
+    next_release = client.post("/api/agent/endless-sky/package-release", json=request)
+    assert next_release.status_code == 200, next_release.text
+    next_info = next_release.json()
+    assert next_info["source_snapshot_id"] != manifest["source_snapshot_id"]
+    assert next_info["translation_snapshot_id"] != manifest["translation_snapshot_id"]
+    with zipfile.ZipFile(next_info["source_zip_path"]) as zf:
+        expected = subprocess.check_output(
+            ["git", "-C", str(repo), "show", "HEAD:data/human/missions.txt"]
+        )
+        assert zf.read("data/human/missions.txt") == expected
+        assert "data/human/ships.txt" in zf.namelist()
+
+    replace_fixture_files(client, es, {"human/missions.txt": (head_src, head_zh.replace("运载", "运输"))})
+    replay = client.post("/api/agent/endless-sky/package-release", json={
+        **request,
+        "git_repo_path": str(tmp_path / "unavailable-repository"),
+        "release_tag": "v0.10.14",
+        "expected_commit_sha": manifest["commit_sha"],
+        "snapshot_id": manifest["snapshot_id"],
+        "output_dir": str(tmp_path / "replay"),
+    })
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["snapshot_id"] == manifest["snapshot_id"]
+    assert Path(replay.json()["zip_path"]).read_bytes() == Path(zip_path).read_bytes()
+    assert Path(replay.json()["source_zip_path"]).read_bytes() == Path(manifest["source_zip_path"]).read_bytes()
+    with zipfile.ZipFile(replay.json()["source_zip_path"]) as zf:
+        assert b"Old release text." in zf.read("data/human/missions.txt")
+        assert "data/human/ships.txt" not in zf.namelist()
+
+    wrong_commit = client.post("/api/agent/endless-sky/package-release", json={
+        **request, "expected_commit_sha": manifest["commit_sha"]
+    })
+    assert wrong_commit.status_code == 409
+    assert wrong_commit.json()["detail"]["code"] == "es_release_commit_mismatch"

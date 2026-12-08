@@ -199,9 +199,10 @@ class EndlessSkyAdapter:
     # ------------------------------------------------------------------
     def render(self, document: Document, translations: dict[str, str],
                target_lang: dict) -> dict[str, str]:
-        from .endless_sky_lexer import absolute_span
+        from .endless_sky_lexer import absolute_span, line_offsets
 
         text = document.source_text
+        offsets = line_offsets(text) if translations else ()
         edits: list[tuple[int, int, str]] = []
         for entry in document.entries:
             if entry.key not in translations:
@@ -223,10 +224,16 @@ class EndlessSkyAdapter:
                         "and cannot be encoded as one token")
                 quote = alternate
             start, end = absolute_span(text, entry.line_number,
-                                       meta["token_start"], meta["token_end"])
+                                       meta["token_start"], meta["token_end"], offsets=offsets)
             edits.append((start, end, quote + value + quote))
-        for start, end, replacement in sorted(edits, reverse=True):
-            text = text[:start] + replacement + text[end:]
+        if edits:
+            pieces = []
+            previous_end = 0
+            for start, end, replacement in sorted(edits):
+                pieces.extend((text[previous_end:start], replacement))
+                previous_end = end
+            pieces.append(text[previous_end:])
+            text = "".join(pieces)
         relative = str(document.metadata.get("relative_output_path")
                        or document.metadata.get("relative_path")
                        or file_identity(document.path, document.metadata))

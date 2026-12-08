@@ -8,14 +8,18 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import subprocess
 import tarfile
 import tempfile
 import time
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
+from scripts.app_settings import APP_DATA_DIR
+from scripts.core.batch_artifacts import BatchArtifacts
+from scripts.core.batch_repository import BatchConflict
 from scripts.core.game_adapters.endless_sky import EndlessSkyAdapter
 from scripts.core.services.endless_sky_agent_errors import EndlessSkyAgentError
 
@@ -23,9 +27,10 @@ from scripts.core.services.endless_sky_agent_errors import EndlessSkyAgentError
 class EndlessSkyReleasePackager:
     """Package an ES zh_cn translation tree aligned to a specific Git release tag."""
 
-    def __init__(self, agent):
+    def __init__(self, agent, storage_root: Path | None = None):
         self.agent = agent
         self.adapter = EndlessSkyAdapter()
+        self.storage_root = storage_root or Path(APP_DATA_DIR) / "endless-sky-release-snapshots"
 
     async def package_release(
         self,
@@ -36,6 +41,9 @@ class EndlessSkyReleasePackager:
         *,
         language: str = "zh-CN",
         create_zip: bool = True,
+        create_source_zip: bool = False,
+        expected_commit_sha: str | None = None,
+        snapshot_id: str | None = None,
         approved: bool = False,
     ) -> dict[str, Any]:
         if not approved:
@@ -45,69 +53,137 @@ class EndlessSkyReleasePackager:
                 status_code=409,
             )
         project = await self.agent._project(project_id)
-        repo = Path(git_repo_path).resolve()
-        if not (repo / ".git").exists():
-            raise EndlessSkyAgentError("es_git_repo_invalid", f"Not a Git repository: {repo}", status_code=422)
+        artifacts = BatchArtifacts(self.storage_root)
+        try:
+            if snapshot_id:
+                frozen = artifacts.get(snapshot_id)
+                if (frozen.get("schema"), frozen.get("project_id"), frozen.get("language")) != (
+                    "es-release-v1", project_id, language
+                ):
+                    raise EndlessSkyAgentError("es_release_snapshot_mismatch",
+                                               "Snapshot does not belong to this project and language.", status_code=409)
+                if release_tag not in (frozen["release_tag"], frozen["commit_sha"]):
+                    raise EndlessSkyAgentError("es_release_snapshot_mismatch",
+                                               "Release ref differs from the frozen ref or commit.", status_code=409)
+                self._require_commit(frozen["commit_sha"], expected_commit_sha)
+            else:
+                repo = Path(git_repo_path).resolve()
+                if not (repo / ".git").exists():
+                    raise EndlessSkyAgentError("es_git_repo_invalid", f"Not a Git repository: {repo}", status_code=422)
+                commit_sha = self._resolve_commit(repo, release_tag)
+                self._require_commit(commit_sha, expected_commit_sha)
+                lookup = await self._build_translation_lookup(project, language)
+                frozen = self._freeze(artifacts, repo, release_tag, commit_sha, project_id, language, lookup)
+                snapshot_id = artifacts.put(frozen)
+            return self._materialize(artifacts, frozen, snapshot_id, Path(output_dir), create_zip, create_source_zip)
+        except BatchConflict as exc:
+            raise EndlessSkyAgentError(exc.code, str(exc), status_code=exc.status_code) from exc
 
-        commit_sha = self._resolve_commit(repo, release_tag)
-        tier1, tier2, tier3 = await self._build_translation_lookup(project, language)
+    @staticmethod
+    def _require_commit(actual: str, expected: str | None) -> None:
+        if expected and expected != actual:
+            raise EndlessSkyAgentError("es_release_commit_mismatch",
+                                       f"Expected upstream {expected}, found {actual}.", status_code=409)
 
-        out_root = Path(output_dir).resolve()
-        out_root.mkdir(parents=True, exist_ok=True)
-        tier_counts = {"current_exact": 0, "archive_exact": 0, "unique_source": 0, "fallback_english": 0}
-        files_packaged = 0
-        total_entries = 0
-
+    def _freeze(self, artifacts, repo, release_tag, commit_sha, project_id, language, lookup):
+        tier_counts = dict.fromkeys(("current_exact", "archive_exact", "unique_source", "fallback_english"), 0)
+        files = {}
         with tempfile.TemporaryDirectory(prefix="es-release-tag-") as tmp:
             extract_root = Path(tmp)
             self._extract_data_tree(repo, commit_sha, extract_root)
-            discovery = self.adapter.discover(extract_root, {})
-            for resource in discovery.resources:
-                raw_text = resource.path.read_text(encoding="utf-8")
-                doc = self.adapter.parse_text(raw_text, resource.path, {"relative_path": resource.relative_path})
-                rel = doc.metadata["relative_path"]
-                translations: dict[str, str] = {}
-                for entry in doc.entries:
-                    total_entries += 1
-                    candidate, tier = self._lookup(rel, entry.key, entry.value, tier1, tier2, tier3)
-                    if candidate is not None and not self._has_blocking_error(entry.value, candidate):
-                        translations[entry.key] = candidate
-                        tier_counts[tier] += 1
-                    else:
-                        tier_counts["fallback_english"] += 1
-                rendered = self.adapter.render(doc, translations, {"code": language})
-                content = next(iter(rendered.values()))
-                target = out_root / rel
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(content, encoding="utf-8", newline="")
-                files_packaged += 1
-
-        translated = total_entries - tier_counts["fallback_english"]
-        coverage_pct = round((translated / total_entries * 100.0), 2) if total_entries else 100.0
-        zip_path: str | None = None
-        if create_zip:
-            zip_file = out_root.parent / f"{out_root.name}.zip"
-            self._write_zip(out_root, zip_file)
-            zip_path = str(zip_file)
-
-        manifest = {
+            data_root = extract_root / "data"
+            resources = {item.relative_path: item for item in self.adapter.discover(extract_root, {}).resources}
+            for path in sorted(data_root.rglob("*.txt")):
+                if not path.is_file():
+                    continue
+                rel = path.relative_to(data_root).as_posix()
+                source = path.read_bytes().decode("utf-8")
+                translated = self._translate_file(source, resources.get(rel), language, lookup, tier_counts)
+                files[rel] = {
+                    "source": artifacts.put(source),
+                    "translation": artifacts.put(translated),
+                }
+        return {
+            "schema": "es-release-v1",
             "project_id": project_id,
             "release_tag": release_tag,
             "commit_sha": commit_sha,
             "language": language,
+            "source_snapshot_id": artifacts.put({path: item["source"] for path, item in files.items()}),
+            "translation_snapshot_id": artifacts.put({path: item["translation"] for path, item in files.items()}),
+            "files": files,
+            "tier_counts": tier_counts,
+        }
+
+    def _translate_file(self, source, resource, language, lookup, tier_counts):
+        if resource is None:
+            return source
+        doc = self.adapter.parse_text(source, resource.path, {"relative_path": resource.relative_path})
+        translations = {}
+        for entry in doc.entries:
+            candidate, tier = self._lookup(resource.relative_path, entry.key, entry.value, *lookup)
+            if candidate is not None and not self._has_blocking_error(entry.value, candidate):
+                translations[entry.key] = candidate
+                tier_counts[tier] += 1
+            else:
+                tier_counts["fallback_english"] += 1
+        return next(iter(self.adapter.render(doc, translations, {"code": language}).values()))
+
+    def _materialize(self, artifacts, frozen, snapshot_id, output_dir, create_zip, create_source_zip):
+        out_root = Path(output_dir).resolve()
+        if out_root.exists() and (not out_root.is_dir() or any(out_root.iterdir())):
+            raise EndlessSkyAgentError("es_release_output_exists", "Choose a fresh or empty export directory.",
+                                       status_code=409)
+        out_root.parent.mkdir(parents=True, exist_ok=True)
+        zip_path = out_root.with_suffix(out_root.suffix + ".zip") if create_zip else None
+        source_zip_path = out_root.with_name(out_root.name + "-source.zip") if create_source_zip else None
+        tier_counts = frozen["tier_counts"]
+        total_entries = sum(tier_counts.values())
+        translated = total_entries - tier_counts["fallback_english"]
+        manifest = {
+            **{key: frozen[key] for key in (
+                "project_id", "release_tag", "commit_sha", "language", "source_snapshot_id", "translation_snapshot_id"
+            )},
+            "snapshot_id": snapshot_id,
             "packaged_at": time.time(),
             "output_dir": str(out_root),
-            "zip_path": zip_path,
-            "files_packaged": files_packaged,
+            "zip_path": str(zip_path) if zip_path else None,
+            "source_zip_path": str(source_zip_path) if source_zip_path else None,
+            "files_packaged": len(frozen["files"]),
             "total_entries": total_entries,
             "translated_entries": translated,
             "fallback_english_entries": tier_counts["fallback_english"],
-            "coverage_pct": coverage_pct,
+            "coverage_pct": round(translated / total_entries * 100, 2) if total_entries else 100.0,
             "tier_counts": tier_counts,
         }
-        (out_root / "release_package_manifest.json").write_text(
-            json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8",
-        )
+        with tempfile.TemporaryDirectory(prefix=".es-release-", dir=out_root.parent) as tmp:
+            staging = Path(tmp)
+            data = staging / "data"
+            data.mkdir()
+            for rel, refs in frozen["files"].items():
+                target = data / rel
+                if not target.resolve().is_relative_to(data.resolve()):
+                    raise EndlessSkyAgentError("es_release_snapshot_path", "Invalid snapshot file path.", status_code=409)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(artifacts.get(refs["translation"]), encoding="utf-8", newline="")
+            if zip_path:
+                self._write_zip(staging / "translation.zip",
+                                ((path.relative_to(data).as_posix(), path.read_bytes())
+                                 for path in sorted(data.rglob("*.txt"))))
+            if source_zip_path:
+                self._write_zip(staging / "source.zip",
+                                ((str(PurePosixPath("data", rel)), artifacts.get(refs["source"]).encode("utf-8"))
+                                 for rel, refs in sorted(frozen["files"].items())))
+            (data / "release_package_manifest.json").write_text(
+                json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8",
+            )
+            if out_root.is_dir():
+                out_root.rmdir()
+            data.rename(out_root)
+            if zip_path:
+                os.replace(staging / "translation.zip", zip_path)
+            if source_zip_path:
+                os.replace(staging / "source.zip", source_zip_path)
         return manifest
 
     @staticmethod
@@ -127,7 +203,8 @@ class EndlessSkyReleasePackager:
     @staticmethod
     def _extract_data_tree(repo: Path, commit_sha: str, dest: Path) -> None:
         proc = subprocess.run(
-            ["git", "-C", str(repo), "archive", "--format=tar", commit_sha, "data"],
+            ["git", "-C", str(repo), "-c", "core.autocrlf=false", "-c", "core.eol=lf",
+             "archive", "--format=tar", commit_sha, "data"],
             capture_output=True, check=False,
         )
         if proc.returncode != 0 or not proc.stdout:
@@ -218,8 +295,8 @@ class EndlessSkyReleasePackager:
         return any(issue.severity == "error" for issue in self.adapter.validate(source, candidate))
 
     @staticmethod
-    def _write_zip(root: Path, zip_file: Path) -> None:
+    def _write_zip(zip_file: Path, entries) -> None:
         with zipfile.ZipFile(zip_file, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-            for path in sorted(root.rglob("*")):
-                if path.is_file():
-                    zf.write(path, arcname=path.relative_to(root).as_posix())
+            for name, content in entries:
+                info = zipfile.ZipInfo(name)
+                zf.writestr(info, content, compress_type=zipfile.ZIP_DEFLATED)

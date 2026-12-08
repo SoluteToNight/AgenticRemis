@@ -194,16 +194,20 @@ Content-Type: application/json
   "project_id": "<project_id>",
   "git_repo_path": "E:/CODE/endless-sky-CN/endless-sky-CN",
   "release_tag": "v0.11.4",
+  "expected_commit_sha": "406661ebc4920816d02ac66e7e89e18554cfe0c8",
   "output_dir": "E:/CODE/endless-sky-CN/releases/zh_cn_v0.11.4",
   "language": "zh-CN",
   "create_zip": true,
+  "create_source_zip": true,
   "approved": true
 }
 ```
 
 - 内部通过只读 `git archive` 提取目标 `release_tag` 的完整 `data/` 结构，**绝不切换分支或污染 `endless-sky-CN` 工作区**。
 - 按三层精确策略装配译文：`current_exact`（当前 `zh_cn/` 同键同源）→ `archive_exact`（历史归档同键同源）→ `unique_source`（搬迁条目无歧义同源）→ 未译条目安全回退该 tag 原文，并校验所有 ES 结构规则。
-- 输出完整 `.txt` 目录、`.zip` 压缩包与 `release_package_manifest.json`（含覆盖率与分层命中统计）。
+- 每次导出冻结目标 Git 提交中的原文 `.txt` 树和该次实际装配的译文树。当前项目和历史归档只在创建新快照时参与匹配。无法解析的原文文件原样保留在目标结构中。
+- 清单包含 `source_snapshot_id`、`translation_snapshot_id` 和同时绑定两者的 `snapshot_id`。使用同一项目和语言，将 `snapshot_id` 随同最初的 ref 或完整提交 SHA 传入新请求，输出到空目录，即可重建。启用 `create_source_zip` 会同时输出包含 `data/` 的独立原文 ZIP。
+- 发布清单应保留快照 ID，并和已验证的原文 ZIP、译文 ZIP 一起存档。译文修订创建新快照。滚动版传已经解析的完整 SHA，同样通过 `expected_commit_sha` 核验。
 
 ---
 

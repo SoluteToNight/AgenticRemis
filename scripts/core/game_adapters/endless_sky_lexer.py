@@ -191,7 +191,8 @@ def line_offsets(text: str) -> tuple[int, ...]:
     return tuple(offsets)
 
 
-def absolute_span(text: str, line_number: int, start: int, end: int) -> tuple[int, int]:
+def absolute_span(text: str, line_number: int, start: int, end: int, *,
+                  offsets: tuple[int, ...] | None = None) -> tuple[int, int]:
     """Convert a within-line span into absolute offsets in ``text``.
 
     Line-1 spans are in BOM-stripped coordinates when ``text`` starts with a
@@ -200,7 +201,8 @@ def absolute_span(text: str, line_number: int, start: int, end: int) -> tuple[in
     must add it again (otherwise a renderer would cut one character ahead of
     the token it meant to replace).
     """
-    offsets = line_offsets(text)
+    if offsets is None:
+        offsets = line_offsets(text)
     if line_number < 1 or line_number > len(offsets):
         raise ValueError(f"line {line_number} does not exist in document")
     base = offsets[line_number - 1]

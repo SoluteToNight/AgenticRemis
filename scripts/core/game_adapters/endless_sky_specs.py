@@ -78,6 +78,7 @@ INTERFACE_FIELDS = (
 _ROOT_SPECS = (
     RootSpec(("color",), "skip"),
     RootSpec(("conversation",), "sequence"),
+    RootSpec(("display capacities",), "literal", identity_index=None),
     RootSpec(("effect",), "ordinary", fields=COMMON_OBJECT_FIELDS),
     RootSpec(("event",), "ordinary", fields=COMMON_OBJECT_FIELDS),
     RootSpec(("fleet",), "ordinary", fields=COMMON_OBJECT_FIELDS),

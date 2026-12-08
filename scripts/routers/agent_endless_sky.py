@@ -368,6 +368,9 @@ async def package_endless_sky_release(request: AgentEndlessSkyPackageReleaseRequ
             request.output_dir,
             language=request.language,
             create_zip=request.create_zip,
+            create_source_zip=request.create_source_zip,
+            expected_commit_sha=request.expected_commit_sha,
+            snapshot_id=request.snapshot_id,
             approved=request.approved,
         )
     except EndlessSkyAgentError as exc:

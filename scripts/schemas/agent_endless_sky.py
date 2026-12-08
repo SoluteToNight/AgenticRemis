@@ -140,6 +140,9 @@ class AgentEndlessSkyPackageReleaseRequest(BaseModel):
     output_dir: str = Field(min_length=1)
     language: str = "zh-CN"
     create_zip: bool = True
+    create_source_zip: bool = False
+    expected_commit_sha: str | None = Field(default=None, pattern=r"^[0-9a-f]{40}(?:[0-9a-f]{24})?$")
+    snapshot_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     approved: bool = False
 
 

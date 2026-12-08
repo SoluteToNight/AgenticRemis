@@ -160,7 +160,7 @@ def _extract_mission(spec: RootSpec, root: Node, nodes, by_parent,
             entries.extend(_substitution_entries(spec, root, node, by_parent, relative, identity))
 
     descendants = _descendants(root, by_parent)
-    by_path = _node_index(nodes)
+    by_path = _node_index((root, *descendants))
     seen: set[tuple[str, int]] = set()
     for node in descendants:
         key = _long_key(node)
@@ -190,6 +190,16 @@ def _extract_literal(spec: RootSpec, root: Node, nodes, by_parent,
                      relative: str, identity: str) -> list[Entry]:
     if spec.root_type == "landing message":
         return _landing_message_entries(spec, root, by_parent, relative, identity)
+    if spec.root_type in {"message", "display capacities"}:
+        children = by_parent.get(root.node_path, [])
+        # Message::Load treats "phrase" and "category" values as references.
+        # Display capacities use token zero as an outfit attribute key.
+        return [
+            entry
+            for child in children
+            if spec.root_type == "display capacities" or child.key == "text"
+            if (entry := _make_entry(root, spec, child, 1, "text", relative, identity)) is not None
+        ]
     leaves = [node for node in _descendants(root, by_parent)
               if not by_parent.get(node.node_path)]
     entries: list[Entry] = []
