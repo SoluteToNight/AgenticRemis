@@ -13,6 +13,9 @@ from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import ValidationError
 
 from scripts.mcp_adapter.client import AgentApiClient, AgentApiFailure
+from scripts.schemas.agent_autonomous_translation import (
+    AcceptTranslations, ApplyTranslations, ClaimTranslation, CreateTranslationBatch, Identifier, SubmitTranslation,
+)
 from scripts.mcp_adapter.models import (
     AdapterError,
     AdapterResult,
@@ -222,6 +225,69 @@ class RemisMcpTools:
             return _failure("get_job", failure)  # type: ignore[return-value]
 
 
+    async def _autonomous(self, operation, method, path, *, request=None, params=None):
+        try:
+            preflight, data = await self.api.governed_request(
+                method, "/autonomous-translation" + path,
+                json=request.model_dump(mode="json") if request is not None else None, params=params,
+            )
+            return _success(operation, data, preflight=preflight)
+        except AgentApiFailure as failure:
+            return _failure(operation, failure)
+
+    async def remis_translation_files(self, project_id: Identifier, offset: int = 0,
+                                      limit: int = 50) -> AdapterResult[dict[str, Any]]:
+        """List indexed source files to select for external Agent translation."""
+        return await self._autonomous("translation_files", "GET", f"/projects/{project_id}/files",
+                                      params={"offset": offset, "limit": limit})
+
+    async def remis_translation_batch(self, request: CreateTranslationBatch) -> AdapterResult[dict[str, Any]]:
+        """Freeze source files and current archived translations without calling a model."""
+        return await self._autonomous("translation_batch", "POST", "/batches", request=request)
+
+    async def remis_translation_status(self, batch_id: Identifier) -> AdapterResult[dict[str, Any]]:
+        """Read recorded tasks, submitted result IDs and verified output paths."""
+        return await self._autonomous("translation_status", "GET", f"/batches/{batch_id}")
+
+    async def remis_translation_claim(self, batch_id: Identifier,
+                                      request: ClaimTranslation) -> AdapterResult[dict[str, Any]]:
+        """Claim a source file or renew the active lease for the same worker."""
+        return await self._autonomous("translation_claim", "POST", f"/batches/{batch_id}/claim", request=request)
+
+    async def remis_translation_context(self, batch_id: Identifier, file_id: Identifier,
+                                        view: Literal["entries", "source"] = "entries", offset: int = 0,
+                                        limit: int = 50) -> AdapterResult[dict[str, Any]]:
+        """Read frozen source entries, current targets or lines of the original source file."""
+        return await self._autonomous("translation_context", "GET", f"/batches/{batch_id}/files/{file_id}/context",
+                                      params={"view": view, "offset": offset, "limit": limit})
+
+    async def remis_translation_submit(self, batch_id: Identifier, file_id: Identifier,
+                                       request: SubmitTranslation) -> AdapterResult[dict[str, Any]]:
+        """Submit complete translations, patch frozen archived translations, or defer a file."""
+        return await self._autonomous("translation_submit", "POST", f"/batches/{batch_id}/files/{file_id}/submit",
+                                      request=request)
+
+    async def remis_translation_result(self, batch_id: Identifier, file_id: Identifier,
+                                       offset: int = 0, limit: int = 50) -> AdapterResult[dict[str, Any]]:
+        """Review a frozen proposal before accepting its result ID."""
+        return await self._autonomous("translation_result", "GET", f"/batches/{batch_id}/files/{file_id}/result",
+                                      params={"offset": offset, "limit": limit})
+
+    async def remis_translation_accept(self, batch_id: Identifier,
+                                       request: AcceptTranslations) -> AdapterResult[dict[str, Any]]:
+        """Accept the exact result IDs after the user approves them."""
+        return await self._autonomous("translation_accept", "POST", f"/batches/{batch_id}/accept", request=request)
+
+    async def remis_translation_apply_plan(self, batch_id: Identifier) -> AdapterResult[dict[str, Any]]:
+        """Preview the paths and hashes of a new managed translation output."""
+        return await self._autonomous("translation_apply_plan", "POST", f"/batches/{batch_id}/apply-plan")
+
+    async def remis_translation_apply(self, batch_id: Identifier,
+                                      request: ApplyTranslations) -> AdapterResult[dict[str, Any]]:
+        """Apply the exact reviewed plan with user approval and verify the new output."""
+        return await self._autonomous("translation_apply", "POST", f"/batches/{batch_id}/apply", request=request)
+
+
 def create_server(client: AgentApiClient | None = None) -> MCPServer:
     """Build an injectable MCP server; production defaults remain localhost-only."""
     server = MCPServer(
@@ -246,6 +312,16 @@ def create_server(client: AgentApiClient | None = None) -> MCPServer:
         (tools.remis_create_translation_plan, PLAN_ONLY),
         (tools.remis_start_approved_plan, APPROVED_WRITE),
         (tools.remis_get_job, READ_ONLY),
+        (tools.remis_translation_files, READ_ONLY),
+        (tools.remis_translation_batch, PLAN_ONLY),
+        (tools.remis_translation_status, READ_ONLY),
+        (tools.remis_translation_claim, PLAN_ONLY),
+        (tools.remis_translation_context, READ_ONLY),
+        (tools.remis_translation_submit, PLAN_ONLY),
+        (tools.remis_translation_result, READ_ONLY),
+        (tools.remis_translation_accept, APPROVED_WRITE),
+        (tools.remis_translation_apply_plan, PLAN_ONLY),
+        (tools.remis_translation_apply, APPROVED_WRITE),
     )
     for handler, tool_annotations in registrations:
         server.tool(annotations=tool_annotations, structured_output=True)(handler)

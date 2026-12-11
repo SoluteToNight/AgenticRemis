@@ -17,13 +17,13 @@
 | 项目、来源/译文登记、术语库、官方批处理、官方模型/MCP、归档与审批原语 | 官方 Remis | 通过原有 Agent API 与服务调用，保持现有客户端契约。 |
 | 外部 Agent 跑批、源快照、任务分批、claim 与租约、重试、提交回执、通用暂停与应用计划、权限和审计 | `agentic` | `translation_run_repository.py`、`translation_run_batches.py`、`translation_run_service.py`、路由及 schema。Provider-free 是执行模式之一；官方调用路径可以并存。 |
 | 新游戏的发现、条目身份与解析数据、候选约束、写回交接 | 官方 `GameAdapter` 加 `agentic` 扩展 | 从 [GameAdapter 契约](../scripts/core/game_adapters/contracts.py) 和 [注册入口](../scripts/core/game_adapters/registry.py) 延伸。当前属于显式注册；仓库外插件装载仍待设计。 |
-| 增量候选选择、语义组、项目术语与证据、应用方式 | 通用接口由 `agentic` 持有，策略由各游戏提供 | 目前 ES 的 `TranslationRunService` 直接导入 ES 上下文、术语和写回实现，并按 `game_id` 或 `in_place_es` 分流。这些决策移到适配注册的策略入口，运行服务继续负责快照、审批、提交与回执。 |
+| 增量候选选择、语义组、项目术语与证据、应用方式 | 通用接口由 `agentic` 持有，策略由各游戏提供 | [TranslationRunPolicy](../scripts/core/game_adapters/translation_run_policy.py) 定义扩展入口，[EndlessSkyRunPolicy](../scripts/core/game_adapters/endless_sky_run_policy.py) 注册 ES 专用行为。运行服务负责快照、审批、提交与回执。 |
 | 原生 ES lexer、结构键、节点/短语池、保留转义/变量/引号、按词义匹配、审校单元和上下文证据 | `endless-sky` | `endless_sky_*` 的解析、发现、规则、审校和证据模块。基础术语查询服务留在通用层，ES 多义词政策和专名数据由 ES 管理。 |
 | ES Git 对齐、语义增量和原地写回、旧 TM 只读迁移、显示名、稳定版快照封包 | `endless-sky` | ES 路由、项目服务、显示名和发布模块。可复用的原子落盘、撤销和回执语义由通用层提供。 |
 
 CoT、XCL 的解析与准备器也属于各自适配层。把分支发布所需的适配代码、配置、样例与测试放在清晰的模块和入口下。优先沿用既有 `GameAdapter`，只为复用所需的运行策略添加窄接口。支持能力从运行时注册与预检返回，接入文档列出对应的自动化和游戏内验证。
 
-新游戏接入最小闭环应包含可公开的小型 fixture、固定且稳定的条目 key、解析和候选验证、一次无模型运行、审批及写回、读回与重试去重。只有当格式需要时再新增语义分组、自定义术语证据和打包步骤。通用用例应能在只有官方游戏或示例 adapter 的环境运行。
+新游戏接入见 [Game Adapter Translation Runs](en/developer/game-adapter-translation-runs.md)。最小闭环应包含可公开的小型 fixture、固定且稳定的条目 key、解析和候选验证、一次无模型运行、审批及写回、读回与重试去重。只有当格式需要时再新增语义分组、自定义术语证据和打包步骤。通用用例应能在只有官方游戏或示例 adapter 的环境运行。
 
 ## Endless Sky 发行与复刻
 
@@ -38,6 +38,6 @@ CoT、XCL 的解析与准备器也属于各自适配层。把分支发布所需�
 
 ## 当前证据
 
-2026-12-11 查询远端引用，Fork 和官方的 `main` 同为 `5d7dd646`；Fork 尚无 `agentic` 和 `endless-sky` 远端分支。本地通用开发仓库的 `agentic@44aac709` 已提交 `/api/agent/translation-runs` 与 13 个路径上的实现和测试，祖先 `9a5db50c` 有较早的自主翻译入口。该仓库的 `main` 工作树仍有通用增补与 CoT/XCL 混合改动。ES 已在 `1432de58` 和 `7e15caa7` 接入接口并加上专用增量。
+当前通用分支以 `44aac709` 已提交的 `/api/agent/translation-runs` 为基础，合入官方基线 `5d7dd646`。保留 `/api/agent/autonomous-translation` 兼容入口。另一个本地通用开发仓库 `main` 工作树的 CoT/XCL 实验仅供后续对照。
 
-通用工作树与 ES 的 `translation_run_service.py` 对照有 111 行增加、21 行删除，差异集中于运行入口、证据和应用选择。ES 目前已有运行及发布能力；新克隆、术语包导入、无需旧 TM 的增量翻译和真实导出应作为独立验收。后续工作见 [TODO](TODO.md)。
+2026-12-11 的隔离验收从空 AppData 启动真实后端，通过版本化分发接口导入现役词表的 3,324 条词条并绑定新 ID。在含两条文本的小型 ES Git 基线执行增量翻译，验证只派发缺译条目，随后完成两组冻结审校、批准与实际写回。源文件 SHA-256 保持一致，按快照重放后的原文与译文 ZIP 分别与首次导出完全一致。该验收使用小型游戏数据，后续事项见 [TODO](TODO.md)。

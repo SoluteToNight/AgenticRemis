@@ -774,12 +774,7 @@ class EndlessSkyScanService:
 
     @staticmethod
     def _dedupe_by_issue_id(payloads: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """One record per stable identity.
-
-        Two findings can share an identity only when they are the same
-        observation twice (identical broken lines at different offsets); the
-        first occurrence wins and the line number shown is its display line.
-        """
+        """Keep the first finding for identical observations across offsets."""
         seen: Dict[str, Dict[str, Any]] = {}
         for payload in payloads:
             seen.setdefault(payload["issue_id"], payload)

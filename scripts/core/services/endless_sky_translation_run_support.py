@@ -7,12 +7,12 @@ from pathlib import Path
 from typing import Any
 
 from scripts.core.batch_artifacts import fingerprint
-from scripts.core.batch_collection import has_translatable_source
 from scripts.core.batch_repository import BatchConflict
 from scripts.core.game_adapters.endless_sky import EndlessSkyAdapter
 from scripts.core.game_adapters.endless_sky_lexer import parse_text as lex_es_text
 from scripts.core.game_adapters.endless_sky_review_units import _group as es_unit_group
 from scripts.core.services.endless_sky_durable_save import EndlessSkyDurableSave
+from scripts.core.services.endless_sky_translation_run_adapter import visible_es_source
 from scripts.core.services.endless_sky_knowledge_service import EndlessSkyKnowledgeService
 from scripts.core.services.endless_sky_project_context import EndlessSkyProjectContextService
 from scripts.core.services.endless_sky_save_operations import digest_bytes
@@ -111,7 +111,7 @@ def _is_already_translated(entry: dict[str, Any], current: str | None, declared_
         return True
     if source in declared_retained:
         return True
-    return not has_translatable_source(source, "endless_sky")
+    return not any(char.isalpha() for char in visible_es_source(source))
 
 
 def group_es_entries_by_unit(entries: list[dict[str, Any]], settings: dict[str, Any]):

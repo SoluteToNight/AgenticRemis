@@ -2,12 +2,13 @@
 import json
 
 from .batch_repository import BatchConflict
+from .game_adapters.translation_run_policy import run_policy_for_game
 
 
 def _strip_format_tokens(text, game_id):
-    if game_id == "endless_sky":
-        import re
-        return re.sub(r"<[^<>\r\n]+>", " ", text)
+    unformatted = run_policy_for_game(game_id).visible_text(text)
+    if unformatted != text:
+        return unformatted
     from scripts.utils.game_format_contract import get_game_format_contract, parse_format_structure
     contract = get_game_format_contract(game_id)
     if not contract:
@@ -37,10 +38,8 @@ def relevant_terms(terms, entries, *, game_id=None):
         visible = _strip_format_tokens(text, game_id)
         if visible is not None:
             text += "\n" + visible
-    keep_keys = (
-        "concept_id", "source", "translation", "sense", "aliases", "context_keys",
-        "tags", "selector", "ambiguous", "disambiguation_required", "conflicting_renderings",
-    )
+    keep_keys = ("concept_id", "source", "translation", "sense", "aliases", "context_keys",
+                 "tags", "selector", "ambiguous", "disambiguation_required", "conflicting_renderings")
     selected = []
     for term in terms:
         spellings = [term["source"], *term.get("aliases", [])]

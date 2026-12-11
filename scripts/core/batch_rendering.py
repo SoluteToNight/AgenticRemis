@@ -13,8 +13,10 @@ def render_outputs(snapshot, selected, translations, target_language):
     for file in snapshot["files"]:
         if file["file_id"] not in selected:
             continue
-        document = adapter.parse_text(file["content"], Path(file["path"]),
-            {"source_root": snapshot["source_root"], "source_language": snapshot["source_language"]})
+        metadata = file.get("render_metadata", {
+            "source_root": snapshot["source_root"], "source_language": snapshot["source_language"],
+        })
+        document = adapter.parse_text(file["content"], Path(file["path"]), metadata)
         values = {entry["key"]: translations[entry["id"]] for entry in file["entries"]}
         rendered = adapter.render(document, values, target_language)
         if snapshot["adapter_id"] == "surviving_mars_csv":

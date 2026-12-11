@@ -70,6 +70,11 @@ class EndlessSkyAdapter:
     binds_by_relative_path = True
     empty_translation_is_value = True
 
+    @staticmethod
+    def translation_run_policy():
+        from .endless_sky_run_policy import EndlessSkyRunPolicy
+        return EndlessSkyRunPolicy()
+
     # ------------------------------------------------------------------
     # Discovery
     # ------------------------------------------------------------------

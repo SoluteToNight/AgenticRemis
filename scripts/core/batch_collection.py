@@ -4,49 +4,35 @@ import json
 import re
 
 from scripts.core.game_adapters.registry import get_adapter
+from scripts.core.game_adapters.translation_run_policy import run_policy_for
 
 
-def has_translatable_source(source, adapter_id):
+def has_translatable_source(source, adapter_id, policy=None):
+    if policy:
+        source = policy.visible_text(source)
     if adapter_id == "surviving_mars_csv":
         # Full Mars tags/parameters must stay verbatim. Letters inside them are
         # not evidence that a pure layout/resource template needs translation.
         source = re.sub(r"</?[A-Za-z_][^<>\r\n]*>", "", source)
-    elif adapter_id == "endless_sky":
-        # Pure ES engine variables (<...>) are not English residuals.
-        source = re.sub(r"<[^<>\r\n]+>", "", source)
     return any(char.isalpha() for char in source)
 
 
-def translation_issues(
-    adapter,
-    snapshot,
-    entry,
-    translation,
-    target_locale,
-    terms,
-    *,
-    confirmed_unchanged=False,
-    declared_retained=None,
-):
+def translation_issues(adapter, snapshot, entry, translation, target_locale, terms, *, confirmed_unchanged=False):
+    policy = run_policy_for(adapter)
     issues = [issue.as_dict() for issue in adapter.validate(entry["source"], translation) if issue.severity == "error"]
-    if snapshot["adapter_id"] == "endless_sky":
-        from scripts.core.services.endless_sky_translation_run_adapter import validate_es_translation
-        existing_codes = {item.get("code") for item in issues}
-        for es_issue in validate_es_translation(entry, translation):
-            if es_issue["code"] not in existing_codes:
-                issues.append(es_issue)
-                existing_codes.add(es_issue["code"])
+    existing_codes = {item["code"] for item in issues}
+    for issue in policy.validate_entry(entry, translation):
+        if issue["code"] not in existing_codes:
+            issues.append(issue)
+            existing_codes.add(issue["code"])
     if snapshot["adapter_id"] == "surviving_mars_csv":
         from scripts.core.surviving_mars_csv import compare_newlines, compare_tags
         if compare_tags(entry["source"], translation).is_mismatch or compare_newlines(entry["source"], translation).is_mismatch:
             issues.append({"code": "token_integrity_error"})
-    allow_empty = snapshot["adapter_id"] == "endless_sky" and (
-        not entry["source"].strip() or entry.get("field_role") in {"word", "phrase_word"}
-    )
-    if not translation.strip() and not allow_empty:
+    if not translation.strip() and not policy.allows_empty(entry):
         issues.append({"code": "empty_output"})
-    if not confirmed_unchanged and target_locale != snapshot["source_locale"] and translation == entry["source"] and has_translatable_source(entry["source"], snapshot["adapter_id"]):
-        unchanged_allowed = bool(declared_retained and entry["source"] in declared_retained) or any(
+    if not confirmed_unchanged and target_locale != snapshot["source_locale"] and translation == entry["source"] and has_translatable_source(entry["source"], snapshot["adapter_id"], policy):
+        unchanged_allowed = policy.retains_source(entry, snapshot.get(policy.state_key)) or any(
             term["source"] == translation == term["translation"]
             and (not term.get("context_keys") or entry["key"] in term["context_keys"] or "source_id:" + entry["key"] in term["context_keys"])
             for term in terms or []

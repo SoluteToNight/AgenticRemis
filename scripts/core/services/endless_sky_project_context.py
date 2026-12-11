@@ -216,42 +216,8 @@ class EndlessSkyProjectContextService:
             if not source_term:
                 continue
             surfaces = [source_term, *(entry.get("variants", {}).get("en") or ())]
-            origin = ""
-            entity_type = ""
-            forbidden: list[str] = []
-            for key in detail.get("context_keys") or ():
-                if isinstance(key, str) and key.startswith("es-slice:"):
-                    origin = key[len("es-slice:"):]
-                    break
-            for ref in detail.get("evidence_refs") or ():
-                if not isinstance(ref, dict):
-                    continue
-                role = ref.get("role")
-                if role == "es_slice_source_record":
-                    if not origin and isinstance(ref.get("origin"), str):
-                        origin = ref["origin"]
-                    raw_term = ref.get("raw_term")
-                    if isinstance(raw_term, dict):
-                        policy = raw_term.get("policy")
-                        if isinstance(policy, dict) and isinstance(policy.get("forbidden_forms"), list):
-                            forbidden.extend(str(item) for item in policy["forbidden_forms"] if str(item).strip())
-                elif role == "es_slice_effective_selector":
-                    selector = ref.get("selector")
-                    if isinstance(selector, dict) and selector.get("entity_type"):
-                        entity_type = str(selector["entity_type"])
-            if isinstance(detail.get("forbidden_forms"), list):
-                forbidden.extend(str(item) for item in detail["forbidden_forms"] if str(item).strip())
-            for review_key in ("human_review", "model_review"):
-                review = detail.get(review_key)
-                if not isinstance(review, dict):
-                    continue
-                prev = review.get("previous_translation")
-                if not isinstance(prev, str) or not prev.strip():
-                    continue
-                prev = prev.strip()
-                current = str(terms.get(source_term) or translations.get("zh-CN") or "").strip()
-                if current and prev != current and current in prev:
-                    forbidden.append(prev)
+            origin, entity_type, forbidden = EndlessSkyProjectContextService._term_policy_fields(
+                detail, str(terms.get(source_term) or translations.get("zh-CN") or "").strip())
             for surface in surfaces:
                 if surface not in terms:
                     continue
@@ -267,6 +233,45 @@ class EndlessSkyProjectContextService:
                             existing.append(item)
                     bucket["forbidden_forms"] = existing
         return meta_by_term
+
+    @staticmethod
+    def _term_policy_fields(detail, current):
+        origin = ""
+        entity_type = ""
+        forbidden: list[str] = []
+        for key in detail.get("context_keys") or ():
+            if isinstance(key, str) and key.startswith("es-slice:"):
+                origin = key[len("es-slice:"):]
+                break
+        for ref in detail.get("evidence_refs") or ():
+            if not isinstance(ref, dict):
+                continue
+            role = ref.get("role")
+            if role == "es_slice_source_record":
+                if not origin and isinstance(ref.get("origin"), str):
+                    origin = ref["origin"]
+                raw_term = ref.get("raw_term")
+                if isinstance(raw_term, dict):
+                    policy = raw_term.get("policy")
+                    if isinstance(policy, dict) and isinstance(policy.get("forbidden_forms"), list):
+                        forbidden.extend(str(item) for item in policy["forbidden_forms"] if str(item).strip())
+            elif role == "es_slice_effective_selector":
+                selector = ref.get("selector")
+                if isinstance(selector, dict) and selector.get("entity_type"):
+                    entity_type = str(selector["entity_type"])
+        if isinstance(detail.get("forbidden_forms"), list):
+            forbidden.extend(str(item) for item in detail["forbidden_forms"] if str(item).strip())
+        for review_key in ("human_review", "model_review"):
+            review = detail.get(review_key)
+            if not isinstance(review, dict):
+                continue
+            prev = review.get("previous_translation")
+            if not isinstance(prev, str) or not prev.strip():
+                continue
+            prev = prev.strip()
+            if current and prev != current and current in prev:
+                forbidden.append(prev)
+        return origin, entity_type, forbidden
 
     def terminology_evidence(self, project_id, source, owner=""):
         _, _, _, evidence = self._reviewed_terms(project_id, None, "zh-CN")

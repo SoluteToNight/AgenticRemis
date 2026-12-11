@@ -1,6 +1,4 @@
 from concurrent.futures import ThreadPoolExecutor
-import hashlib
-import json
 from pathlib import Path
 
 import pytest
@@ -59,6 +57,59 @@ def read_batch(client, run_url, claimed):
     response = client.post(batch_url + "/read", json=lease)
     assert response.status_code == 200, response.text
     return batch_url, lease, response.json()
+
+
+def test_game_adapter_can_supply_run_policy(make_client, monkeypatch):
+    from scripts.app_settings import GAME_PROFILES_BY_ID
+    from scripts.core.game_adapters import legacy, registry
+    from scripts.core.game_adapters.translation_run_policy import RunPreparation, TranslationRunPolicy
+
+    class FixturePolicy(TranslationRunPolicy):
+        modes = frozenset({"full", "sample"})
+        entry_keys = (*TranslationRunPolicy.entry_keys, "sample_row")
+
+        def entry_metadata(self, entry):
+            return {"sample_row": entry.metadata["row_index"]}
+
+        async def prepare(self, manager, db_path, snapshot, settings):
+            if settings["mode"] == "sample":
+                snapshot["files"][0]["entries"] = snapshot["files"][0]["entries"][:1]
+            return RunPreparation(terms=[{"concept_id": "concrete", "source": "Concrete",
+                                          "translation": "混凝土"}], state={"fixture": True})
+
+        def batch_evidence(self, snapshot, state, project):
+            return lambda relative, entries, terms: {"sample_evidence": state}
+
+        def validate_entry(self, entry, translation):
+            return [] if translation.startswith("混凝土") else [{"code": "sample_term_required"}]
+
+    class FixtureAdapter(legacy.LegacyAdapter):
+        def __init__(self):
+            super().__init__(GAME_PROFILES_BY_ID["surviving_mars"])
+
+        def translation_run_policy(self):
+            return FixturePolicy()
+
+    monkeypatch.setattr(legacy, "FixtureAdapter", FixtureAdapter, raising=False)
+    monkeypatch.setitem(registry.ADAPTER_FACTORIES, "surviving_mars", ("legacy", "FixtureAdapter"))
+    client = make_client()
+    result = create(client, mode="sample")
+    assert result["adapter_policy"] == {"fixture": True}
+    assert result["progress"]["entries"] == 1
+    run_url = f"{ROOT}/{result['id']}"
+    assert client.get(run_url + "/terminology", params={"query": "Concrete"}).json()["total"] == 1
+    batch_url, lease, batch = read_batch(client, run_url, claim(client, run_url))
+    assert batch["sample_evidence"] == {"fixture": True}
+    entry = batch["entries"][0]
+    assert isinstance(entry["sample_row"], int)
+    response = client.post(batch_url + "/submit", json={
+        **lease, "entries": [{"entry_id": entry["id"], "translation": "其他资源"}],
+    })
+    assert response.json()["retry"] == 1
+    assert client.get(run_url + "/problems").json()["batches"][0]["entries"][0]["codes"] == [
+        "sample_term_required",
+    ]
+
 
 
 def test_restart_resumes_only_failed_entries_and_applies_approved_result(make_client, batch_environment):
@@ -226,3 +277,21 @@ def test_interrupted_archive_apply_recovers_using_same_plan(make_client, batch_e
     applied = resumed.post(run_url + "/apply", json=application).json()
     assert applied["apply_status"] == "applied" and applied["archived_entries"] == 2
     assert len(batch_environment["manager"].registered_paths) == 1
+
+
+def test_run_uses_provisional_term_release_only_when_explicitly_allowed(make_client, batch_environment):
+    term_release = batch_environment["service"]().terms.publish(TermReleaseRequest(
+        game_id="surviving_mars", locale="zh-CN", version="test-provisional", maturity="provisional",
+        approved=True, terms=[{"concept_id": "concrete", "source": "Concrete source",
+                              "translation": "Concrete terminology", "sense": "Fixture interface label"}],
+    ))
+    client = make_client()
+    settings = {**SETTINGS, "term_release_id": term_release["id"]}
+    denied = client.post(ROOT, json=settings)
+    assert denied.status_code == 409, denied.text
+    run = create(client, term_release_id=term_release["id"], allow_provisional_terms=True)
+    run_url = f"{ROOT}/{run['id']}"
+    _, _, payload = read_batch(client, run_url, claim(client, run_url))
+    assert [(term["source"], term["translation"]) for term in payload["terms"]] == [
+        ("Concrete source", "Concrete terminology"),
+    ]

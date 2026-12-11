@@ -99,7 +99,6 @@ class TranslationRunBatches:
     @staticmethod
     def _evaluate(run, payload, entries, rows, *, confirmed=False):
         adapter = get_adapter(GAME_PROFILES_BY_ID[run["game_id"]])
-        declared_retained = set((run.get("es_policy") or {}).get("declared_retained") or ())
         decisions = {}
         for entry_id, entry in entries.items():
             row = rows.get(entry_id)
@@ -107,8 +106,7 @@ class TranslationRunBatches:
                 codes = ["missing_translation"]
             else:
                 issues = translation_issues(adapter, run, entry, row.translation, run["settings"]["target_locale"],
-                                            payload["terms"], confirmed_unchanged=confirmed,
-                                            declared_retained=declared_retained)
+                                            payload["terms"], confirmed_unchanged=confirmed)
                 codes = [issue["code"] for issue in issues]
             note = (row.review_note or "").strip() if row is not None else ""
             value = row.translation if row is not None else None

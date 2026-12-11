@@ -41,6 +41,13 @@ GET http://127.0.0.1:1453/api/agent/capabilities
 - `translation_runs.supported == true`（主代理拉子代理批次翻译，入口 `/api/agent/translation-runs`）
 - `endless_sky_review.supported == true`（ES 冻结单元审校与维护，入口 `/api/agent/endless-sky/reviews`）
 
+### 新实例复刻
+
+1. 启动单独的 `REMIS_APP_DATA_DIR`。已有 Remis 实例通过 `GET /api/agent/glossaries/{glossary_id}/terminology?locale=zh-CN` 获取词表指纹，再请求该路径下的 `/distribution` 并传入 `locale` 与 `expected_fingerprint`。
+2. 在新实例将返回的 `import_payload` 提交至 `POST /api/agent/glossaries/terminology`，以 `approved: true` 完成导入。通过 `POST /api/agent/projects/plan` 及 `POST /api/agent/projects` 登记 ES 项目；以 `PUT /api/neologisms/project-glossary/{project_id}` 绑定新实例生成的 `glossary_id`。
+3. 使用 `POST /api/project/{project_id}/config` 设置译文目录，调用 `POST /api/project/{project_id}/upload-translations` 登记并校验既有译文。如果目录有原文记录和过往发布快照，按下面的对齐与写回流程继续。
+4. 在 `POST /api/agent/translation-runs` 使用 `mode: "incremental"` 与 `apply_mode: "in_place_es"`。核对冻结的待译数与术语，再领取、提交、预览和批准写回。用 `/reviews` 复核，发布时锁定 Git ref 与 SHA。最后向空目录重放同一发布快照并逐个比对原文、译文 ZIP。
+
 ---
 
 ## 2. 工作流 A：上游新 Commit 对齐 + 增量翻译（主代理拉子代理）
