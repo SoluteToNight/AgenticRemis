@@ -36,6 +36,10 @@ def build_capabilities(*, api_version, version, games, languages, providers, she
             "provider_required": False, "apply_requires_approval": True,
             "output_mode": "new_project_translation", "game_ids": [game["id"] for game in games],
         },
+        "translation_runs": {"supported": True, "base_url": "/api/agent/translation-runs",
+            "execution": "external_workers", "requires_provider": False, "restart_resume": True,
+            "worker_submits_directly": True, "apply_requires_approval": True,
+            "guide": ".agents/skills/remis-agent/references/translation-runs.md"},
         **advanced_capabilities(),
         "actions": policy({
             "preview_incremental_translation": {"supported": True, "requires_approval": False,

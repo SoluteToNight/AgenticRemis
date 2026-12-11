@@ -51,8 +51,9 @@ async def freeze_sources(manager, request, *, preserve_resource_metadata=False):
         discovery = adapter.discover(root, source_lang, project.get("game_version"))
         resources = {item.path.resolve(): item.metadata for item in discovery.resources}
     registered = [item for item in await manager.get_project_files(request.project_id) if item.get("file_type", "source") == "source"]
-    requested = set(request.file_ids)
-    if len(requested) != len(request.file_ids) or not requested.issubset({item["file_id"] for item in registered}):
+    registered_ids = {item["file_id"] for item in registered}
+    requested = registered_ids if request.file_ids is None else set(request.file_ids)
+    if request.file_ids is not None and (len(requested) != len(request.file_ids) or not requested.issubset(registered_ids)):
         raise BatchConflict("invalid_source_selection", "Select unique registered source file IDs.", 400)
     files = []
     for item in sorted(registered, key=lambda row: row["file_path"]):

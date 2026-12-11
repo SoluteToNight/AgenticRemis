@@ -142,6 +142,10 @@ before touching a mod.
 
 ## Follow the governed workflow
 
+Prefer the [translation-runs workflow](references/translation-runs.md) when
+live capabilities advertise it. The older autonomous-translation API uses
+separate tasks; finish those through their original API, not translation-runs.
+
 When the user wants the external Agent itself to translate, use the provider-free
 autonomous translation workflow if advertised by live capabilities. Freeze indexed
 source files, claim work, read frozen context, submit the Agent's own translations,

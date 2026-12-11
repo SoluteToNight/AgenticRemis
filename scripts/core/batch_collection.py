@@ -14,6 +14,25 @@ def has_translatable_source(source, adapter_id):
     return any(char.isalpha() for char in source)
 
 
+def translation_issues(adapter, snapshot, entry, translation, target_locale, terms, *, confirmed_unchanged=False):
+    issues = [issue.as_dict() for issue in adapter.validate(entry['source'], translation) if issue.severity == 'error']
+    if snapshot["adapter_id"] == "surviving_mars_csv":
+        from scripts.core.surviving_mars_csv import compare_newlines, compare_tags
+        if compare_tags(entry["source"], translation).is_mismatch or compare_newlines(entry["source"], translation).is_mismatch:
+            issues.append({"code": "token_integrity_error"})
+    if not translation.strip():
+        issues.append({"code": "empty_output"})
+    if not confirmed_unchanged and target_locale != snapshot["source_locale"] and translation == entry["source"] and has_translatable_source(entry["source"], snapshot["adapter_id"]):
+        unchanged_allowed = any(
+            term["source"] == translation == term["translation"]
+            and (not term.get("context_keys") or entry["key"] in term["context_keys"] or "source_id:" + entry["key"] in term["context_keys"])
+            for term in terms or []
+        )
+        if not unchanged_allowed:
+            issues.append({"code": "source_fallback_review_required"})
+    return issues
+
+
 def collect_results(snapshot, requests, remote, target_locale, terms=None, inherited=None):
     from scripts.app_settings import GAME_PROFILES_BY_ID
     adapter = get_adapter(GAME_PROFILES_BY_ID[snapshot["game_id"]])
@@ -41,16 +60,7 @@ def collect_results(snapshot, requests, remote, target_locale, terms=None, inher
         invalid = []
         for entry_id, translation in error.items():
             entry = source[entry_id]
-            issues = [issue.as_dict() for issue in adapter.validate(entry["source"], translation) if issue.severity == "error"]
-            if snapshot["adapter_id"] == "surviving_mars_csv":
-                from scripts.core.surviving_mars_csv import compare_newlines, compare_tags
-                if compare_tags(entry["source"], translation).is_mismatch or compare_newlines(entry["source"], translation).is_mismatch:
-                    issues.append({"code": "token_integrity_error"})
-            if not translation.strip():
-                issues.append({"code": "empty_output"})
-            unchanged_allowed = any(term["source"] == translation == term["translation"] and (not term.get("context_keys") or entry["key"] in term["context_keys"] or "source_id:" + entry["key"] in term["context_keys"]) for term in terms or [])
-            if target_locale != snapshot["source_locale"] and translation == entry["source"] and has_translatable_source(entry["source"], snapshot["adapter_id"]) and not unchanged_allowed:
-                issues.append({"code": "source_fallback_review_required"})
+            issues = translation_issues(adapter, snapshot, entry, translation, target_locale, terms)
             if issues:
                 invalid.append({"code": "token_or_content_integrity_error", "entry_id": entry_id, "issues": issues})
         if invalid:
