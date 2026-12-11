@@ -77,8 +77,8 @@ class EndlessSkyKnowledgeService:
             return text
         paragraphs = text.split("\n\n")
         needles = {needle.casefold() for needle in needles if needle}
-        ranked = sorted(enumerate(paragraphs), key=lambda pair: (
-            -sum(needle in pair[1].casefold() for needle in needles), pair[0]))
+        scores = [sum(needle in folded for needle in needles) for folded in map(str.casefold, paragraphs)]
+        ranked = sorted(enumerate(paragraphs), key=lambda pair: -scores[pair[0]])
         chosen = []
         remaining = limit
         for position, paragraph in ranked:

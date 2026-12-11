@@ -146,6 +146,66 @@ def test_stale_candidate_is_preserved_as_conflict_and_replay_is_stable(client, e
     assert es.zh_file.read_bytes() == es.zh_bytes
 
 
+def test_warm_validation_rejects_same_size_target_edits(client, es_translate_project):
+    es = es_translate_project
+    source = 'outfit "Fixture"\n\tdescription "original."\n'
+    replace_fixture_files(client, es, {FILE_NAME: (source, source)})
+    batch = create(client, es)
+    leased = claim(client, es, batch)
+    target = es.zh_file
+    stat = target.stat()
+    altered = target.read_bytes().replace(b"original.", b"modified.")
+    assert len(altered) == stat.st_size
+    target.write_bytes(altered)
+    os.utime(target, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    result = client.post(BASE + "/submit", json=submit_body(es, leased))
+    assert result.status_code == 200, result.text
+    assert result.json()["disposition"] == "conflict"
+    assert target.read_bytes() == altered
+
+
+def test_warm_validation_still_verifies_persisted_topology(client, es_translate_project, review_storage):
+    es = es_translate_project
+    batch = create(client, es)
+    leased = claim(client, es, batch)
+    artifacts = review_storage().artifacts
+    frozen = artifacts.get(leased["task"]["artifact_ref"])
+    artifact = artifacts.path(frozen["unit"]["context_artifacts"][0])
+    artifact.write_bytes(b"{}")
+    result = client.post(BASE + "/submit", json=submit_body(es, leased))
+    assert result.status_code == 200, result.text
+    assert result.json()["disposition"] == "conflict"
+    assert result.json()["stale"] == "A persisted artifact changed."
+
+
+def test_managed_review_uses_exact_single_file_discovery(client, es_translate_project, review_storage, monkeypatch):
+    from scripts.core.game_adapters.endless_sky_review_discovery import locate_review_translation
+    from scripts.core.game_adapters.workflow_bridge import MANIFEST
+
+    es = es_translate_project
+    batch = create(client, es)
+    service = review_storage()
+    project = {"game_id": "endless_sky", "source_path": str(es.mod),
+               "translation_dirs": [str(es.mod / "zh_cn")]}
+    expected = {"file_id": es.file_id, "file_path": str(es.zh_file), "file_type": "translation"}
+    assert locate_review_translation(project, es.file_id, FILE_NAME) == expected
+    assert locate_review_translation(project, es.file_id, "../data/" + FILE_NAME) is None
+    nested_manifest = es.mod / "zh_cn" / "nested" / MANIFEST
+    nested_manifest.parent.mkdir()
+    nested_manifest.write_text("broken manifest", encoding="utf-8")
+    assert locate_review_translation(project, es.file_id, FILE_NAME) is None
+    nested_manifest.unlink()
+
+    manager_type = type(service.agent.proofreading.project_manager)
+    def unexpected_discovery(*args):
+        pytest.fail("A managed review claim or submission should locate its file directly.")
+    monkeypatch.setattr(manager_type, "get_project_files", unexpected_discovery)
+    leased = claim(client, es, batch)
+    response = client.post(BASE + "/submit", json=submit_body(es, leased))
+    assert response.status_code == 200, response.text
+    assert response.json()["disposition"] == "submitted"
+
+
 def test_defer_retract_and_expired_lease_do_not_apply(client, es_translate_project, review_storage):
     es = es_translate_project
     batch = create(client, es)

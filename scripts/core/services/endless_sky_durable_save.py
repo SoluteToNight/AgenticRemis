@@ -103,7 +103,8 @@ class EndlessSkyDurableSave:
         source_doc = self.adapter.parse(source_path, {"relative_path": document.metadata["relative_path"]})
         target_doc = self.adapter.parse_text(candidate, target, {"relative_path": document.metadata["relative_path"]})
         findings = EndlessSkyScanService()._file_findings(source_doc, target_doc, candidate,
-                                                       settings.glossary, settings.declared_retained)
+                                                       settings.glossary, settings.declared_retained,
+                                                       term_metadata=settings.term_metadata)
         if any(finding.blocking for finding in findings):
             from scripts.core.services.endless_sky_agent_service import EndlessSkyAgentService
             raise EndlessSkyAgentError("es_structural_rejected", "Candidate violates structural ES rules.",

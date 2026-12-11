@@ -1,11 +1,20 @@
 """Content-addressed policy and reference evidence for frozen review tasks."""
 from __future__ import annotations
 
+from copy import deepcopy
+from functools import lru_cache
+import json
 from pathlib import Path
 import re
 
 from scripts.core.services.endless_sky_save_operations import digest_bytes
 from scripts.core.services.endless_sky_agent_errors import EndlessSkyAgentError
+from scripts.core.services.endless_sky_review_examples import ReviewedExampleLookup
+
+
+@lru_cache(maxsize=4)
+def _decode_catalog(payload):
+    return json.loads(payload.decode("utf-8"))
 
 
 class EndlessSkyReviewEvidence:
@@ -34,10 +43,11 @@ class EndlessSkyReviewEvidence:
             documents.append(item)
         return self.artifacts.put(documents), dependencies
 
-    def context(self, frozen, members, project=None):
+    def context(self, frozen, members, project=None, *, independent_archive=False):
         source = "\n".join(member["source"] for member in members)
-        catalog = self.artifacts.get(frozen["term_catalog"])
-        terms = self.agent.project_context.select_terminology(catalog, source, frozen["unit"]["root_identity"])
+        payload = self.artifacts.read_verified(frozen["term_catalog"])
+        catalog = _decode_catalog(payload) if len(payload) <= 8_000_000 else json.loads(payload.decode("utf-8"))
+        terms = deepcopy(self.agent.project_context.select_terminology(catalog, source, frozen["unit"]["root_identity"]))
         needles = [item["term"] for item in terms] + re.findall(r"[A-Za-z]{4,}", source[:20000])
         references, remaining = [], 6000
         for item in self.artifacts.get(frozen["reference_catalog"]):
@@ -49,10 +59,13 @@ class EndlessSkyReviewEvidence:
                 remaining -= len(excerpt)
             references.append(projected)
         historical, seen, current, current_status = [], set(), [], "no_match"
+        lookup = None
         for member in members[:10]:
             if project and self.agent.knowledge.reviewed_lookup and len(current) < 3:
                 try:
-                    examples = self.agent.knowledge.reviewed_lookup(project, member["source"], member["field_role"])
+                    if lookup is None:
+                        lookup = ReviewedExampleLookup(self.agent, project, independent_archive=independent_archive)
+                    examples = lookup.find(member["source"], member["field_role"])
                     current.extend(examples[:3 - len(current)])
                 except (ValueError, OSError, EndlessSkyAgentError):
                     current_status = "unavailable"

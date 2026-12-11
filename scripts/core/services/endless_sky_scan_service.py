@@ -89,7 +89,8 @@ def _digest(value: Any) -> str:
     return hashlib.sha256(_canonical(value).encode("utf-8")).hexdigest()
 
 
-def _glossary_dep(source_text: str, glossary: Mapping[str, str]) -> str:
+def _glossary_dep(source_text: str, glossary: Mapping[str, str],
+                  term_metadata: Optional[Mapping[str, Mapping[str, Any]]] = None) -> str:
     """Digest of the glossary entries ``check_terminology`` consulted here.
 
     The dependency is the ``{term: rendering}`` subset whose term occurs
@@ -105,7 +106,17 @@ def _glossary_dep(source_text: str, glossary: Mapping[str, str]) -> str:
     subset = {term: rendering
               for term, rendering in sorted(glossary.items())
               if term and rendering and term in source_text}
-    return _digest(subset) if subset else ""
+    if not subset:
+        return ""
+    if term_metadata:
+        meta_subset = {
+            term: term_metadata[term]
+            for term in subset
+            if term in term_metadata and term_metadata[term]
+        }
+        if meta_subset:
+            return _digest({"terms": subset, "metadata": meta_subset})
+    return _digest(subset)
 
 
 def _declared_dep(source_text: str, declared_retained: Sequence[str]) -> str:
@@ -241,6 +252,7 @@ class EndlessSkyScanService:
         glossary: Optional[Mapping[str, str]] = None,
         declared_retained: Iterable[str] = (),
         policy_fingerprint: str = "", on_source=None,
+        term_metadata: Optional[Mapping[str, Mapping[str, Any]]] = None,
     ) -> ScanReport:
         """Scan ``project`` (registered project record) over ``file_scope``.
 
@@ -313,6 +325,7 @@ class EndlessSkyScanService:
                 previous_records=previous_by_file.get(
                     item.file_name.replace("\\", "/").casefold(), []),
                 on_source=on_source,
+                term_metadata=term_metadata,
             )
             outcomes.append(outcome)
             records_by_file[item.file_name.replace("\\", "/").casefold()] = records
@@ -557,6 +570,7 @@ class EndlessSkyScanService:
         expected_sources: Mapping[str, str] | None = None,
         previous_records: List[Dict[str, Any]],
         on_source=None,
+        term_metadata: Optional[Mapping[str, Mapping[str, Any]]] = None,
     ) -> Tuple[FileScanOutcome, List[Dict[str, Any]]]:
         base = FileScanOutcome(file_name=file_name, file_id=file_id,
                                file_path=str(target_path))
@@ -581,7 +595,8 @@ class EndlessSkyScanService:
         required = on_source(file_name, source_doc, expected_sources or {}) if on_source else {}
         findings = self._file_findings(source_doc, target_doc, target_text,
                                        glossary, declared_retained,
-                                       expected_sources=expected_sources or {}, required_reviews=required)
+                                       expected_sources=expected_sources or {}, required_reviews=required,
+                                       term_metadata=term_metadata)
         source_by_key = {entry.key: entry for entry in source_doc.entries}
         target_by_key = {entry.key: entry for entry in target_doc.entries}
         payloads = self._dedupe_by_issue_id([
@@ -595,7 +610,8 @@ class EndlessSkyScanService:
                                   target_by_key=target_by_key,
                                   target_text=target_text,
                                   glossary=glossary,
-                                  declared_retained=declared_retained)
+                                  declared_retained=declared_retained,
+                                  term_metadata=term_metadata)
             for finding in findings
         ])
 
@@ -633,7 +649,8 @@ class EndlessSkyScanService:
     def _file_findings(self, source_doc: Document, target_doc: Document,
                        target_text: str, glossary: Mapping[str, str],
                        declared_retained: Sequence[str],
-                       expected_sources: Mapping[str, str] | None = None, required_reviews=None) -> List[Any]:
+                       expected_sources: Mapping[str, str] | None = None, required_reviews=None,
+                       term_metadata: Optional[Mapping[str, Mapping[str, Any]]] = None) -> List[Any]:
         """Run the batch-① rules over one source/target pair of documents.
 
         ``expected_sources`` maps entry keys to the source text the current
@@ -654,7 +671,8 @@ class EndlessSkyScanService:
             findings.extend(validate_entry(entry, target_value,
                                            glossary=glossary,
                                            declared_retained=declared_retained,
-                                           expected_source=expected_map.get(entry.key)))
+                                           expected_source=expected_map.get(entry.key),
+                                           term_metadata=term_metadata))
             findings.extend(check_insufficient_context(entry))
             if ((required_reviews or {}).get(entry.key) == sha256_text(entry.value)
                     and expected_map.get(entry.key, entry.value) == entry.value):
@@ -679,6 +697,7 @@ class EndlessSkyScanService:
         target_text: str,
         glossary: Mapping[str, str],
         declared_retained: Sequence[str],
+        term_metadata: Optional[Mapping[str, Mapping[str, Any]]] = None,
     ) -> Dict[str, Any]:
         params = dict(finding.details_params or {})
         classification = str(params.get("classification") or CLASSIFICATION_STRUCTURAL)
@@ -702,7 +721,7 @@ class EndlessSkyScanService:
         # reopen any observation.  Attach it here, per consuming rule, when
         # one exists.
         if error_code in _GLOSSARY_DEPENDENT_CODES:
-            glossary_dep = _glossary_dep(source_str, glossary)
+            glossary_dep = _glossary_dep(source_str, glossary, term_metadata=term_metadata)
             if glossary_dep:
                 deps["glossary"] = glossary_dep
         if error_code in _DECLARED_DEPENDENT_CODES:

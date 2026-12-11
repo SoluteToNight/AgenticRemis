@@ -5,9 +5,14 @@ from pathlib import Path
 
 from scripts.core.batch_artifacts import fingerprint
 from scripts.core.batch_repository import BatchConflict
+from scripts.core.game_adapters.endless_sky import EndlessSkyAdapter
+from scripts.core.game_adapters.endless_sky_review_discovery import locate_review_translation
 from scripts.core.game_adapters.endless_sky_review_units import build_review_units, REVIEW_CONTEXT_VERSION
 from scripts.core.game_adapters.endless_sky_rules import RULESET_VERSION, validate_entry
 from scripts.core.game_adapters.proofreading import _binding, _verify_frozen_source
+from scripts.core.services.endless_sky_agent_errors import EndlessSkyAgentError
+from scripts.core.services.endless_sky_review_parse_cache import source_document, validation_topology
+from scripts.core.services.endless_sky_save_operations import digest_bytes
 
 
 class EndlessSkyReviewSnapshots:
@@ -15,13 +20,27 @@ class EndlessSkyReviewSnapshots:
         self.agent = agent
         self.artifacts = artifacts
 
-    async def file(self, project_id, file_id, cache=None):
+    async def file(self, project_id, file_id, cache=None, *, validation_only=False, file_hint=None):
         if cache is not None and file_id in cache:
             return cache[file_id]
-        project, record = await self.agent._translation_file(project_id, file_id)
-        return self.read_file(project, record, cache)
+        project, record = await self._translation_file(project_id, file_id, file_hint)
+        return self.read_file(project, record, cache, validation_only=validation_only)
 
-    def read_file(self, project, record, cache=None):
+    async def _translation_file(self, project_id, file_id, hint):
+        if hint:
+            from scripts.app_settings import resolve_path
+            from scripts.core.services.project_version_context import read_project_sidecar
+            project = await self.agent._project(project_id)
+            config = read_project_sidecar(project["source_path"]).get("config")
+            roots = config.get("translation_dirs") if isinstance(config, dict) else None
+            if (isinstance(roots, list) and len(roots) == 1 and isinstance(roots[0], str) and roots[0]
+                    and project.get("translation_dirs") == [resolve_path(roots[0])]):
+                record = locate_review_translation(project, file_id, hint)
+                if record is not None:
+                    return project, record
+        return await self.agent._translation_file(project_id, file_id)
+
+    def read_file(self, project, record, cache=None, *, validation_only=False):
         file_id = record["file_id"]
         if cache is not None and file_id in cache:
             return cache[file_id]
@@ -31,8 +50,19 @@ class EndlessSkyReviewSnapshots:
         relative = self.agent._file_identity(self.agent._target_root(project), target)
         adapter = self.agent._adapter()
         source, language, _ = _binding(project, target, adapter)
-        _verify_frozen_source(adapter, target, source)
+        cached_validation = validation_only and type(adapter) is EndlessSkyAdapter
+        _verify_frozen_source(adapter, target, source,
+                              read_document=source_document if cached_validation else None)
         source_bytes, target_bytes = source.read_bytes(), target.read_bytes()
+        if cached_validation:
+            units, contexts = validation_topology(source, target, relative, source_bytes, target_bytes)
+            self.artifacts.ensure_review_topologies(contexts)
+            result = {"project": project, "record": record, "file_name": relative,
+                      "target_path": target, "target_revision": digest_bytes(target_bytes),
+                      "source_revision": digest_bytes(source_bytes), "units": units}
+            if cache is not None:
+                cache[file_id] = result
+            return result
         options = {"relative_path": relative}
         source_doc = adapter.parse_text(source_bytes.decode("utf-8"), source, options)
         target_doc = adapter.parse_text(target_bytes.decode("utf-8"), target, options)
@@ -40,7 +70,6 @@ class EndlessSkyReviewSnapshots:
         for digest, context in built["contexts"].items():
             if self.artifacts.put(context) != digest:
                 raise BatchConflict("review_context_integrity", "Context artifact identity mismatch.")
-        from scripts.core.services.endless_sky_save_operations import digest_bytes
         result = {"project": project, "record": record, "source_path": source, "target_path": target,
                   "source_doc": source_doc, "target_doc": target_doc, "file_name": relative,
                   "source_revision": digest_bytes(source_bytes), "target_revision": digest_bytes(target_bytes),
@@ -72,23 +101,38 @@ class EndlessSkyReviewSnapshots:
             runtime["related"] = self.artifacts.get(runtime["related_catalog"])
         return runtime
 
-    async def current(self, frozen, cache=None, allowed_updates=None):
+    async def current(self, frozen, cache=None, allowed_updates=None, *, validation_only=False):
         from scripts.core.services.endless_sky_review_runtime import require_dependencies
         require_dependencies(self.dependencies(frozen), allowed_updates,
                              cache=cache.setdefault("_dependencies", {}) if cache is not None else None)
-        file = await self.file(frozen["project_id"], frozen["file_id"], cache)
+        file = await self.file(frozen["project_id"], frozen["file_id"], cache,
+                               validation_only=validation_only,
+                               file_hint=frozen.get("file_name") if validation_only else None)
         settings_cache = cache.setdefault("_settings", {}) if cache is not None else {}
         if frozen["project_id"] not in settings_cache:
-            settings_cache[frozen["project_id"]] = self.agent.project_context.resolve(file["project"])
+            context = self.agent.project_context
+            settings_cache[frozen["project_id"]] = (
+                self._validation_revision(file["project"]) if validation_only
+                else context.resolve(file["project"]))
         settings = settings_cache[frozen["project_id"]]
-        unit = file["units"].get(frozen["unit"]["unit_id"])
-        if (unit is None or unit["baseline"] != frozen["unit"]["baseline"]
+        revision = settings if validation_only else settings.revision
+        unit_id = frozen["unit"]["unit_id"]
+        baseline = file["units"].get(unit_id, {}).get("baseline")
+        if (baseline != frozen["unit"]["baseline"]
                 or file["source_revision"] != frozen["source_revision"]
-                or settings.revision != frozen["config_revision"]
+                or revision != frozen["config_revision"]
                 or frozen["context_version"] != REVIEW_CONTEXT_VERSION
                 or frozen["ruleset_version"] != RULESET_VERSION):
             raise BatchConflict("review_baseline_stale", "Source, members, context or project policy changed.")
         return file, settings
+
+    def _validation_revision(self, project):
+        context = self.agent.project_context
+        try:
+            return context.review_revision(project, validate_metadata=True)
+        except (EndlessSkyAgentError, OSError, ValueError, TypeError, KeyError):
+            # Preserve the full resolver's error ordering for malformed policy.
+            return context.resolve(project).revision
 
     def validate_result(self, frozen, action, patch, reviewed_keys, reason, reviewed_pages=None):
         if not reason.strip():

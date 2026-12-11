@@ -52,7 +52,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -111,6 +111,7 @@ class _JobPreparation:
     selected: List[Dict[str, Any]]
     config_revision: str = ""
     reference_root: str = ""
+    term_metadata: Dict[str, Dict[str, Any]] = field(default_factory=dict)
 
 
 class EndlessSkyTranslationService:
@@ -194,7 +195,7 @@ class EndlessSkyTranslationService:
             glossary_map=glossary_map, declared_list=declared_list,
             scan_payload=scan_payload, empty_slots=empty_slots,
             quality_items=quality_items, selected=selected, config_revision=settings.revision,
-            reference_root=settings.reference_root)
+            reference_root=settings.reference_root, term_metadata=settings.term_metadata)
 
     async def _translate_selected(
         self, project_id: str, preparation: "_JobPreparation", transport: Transport,
@@ -235,7 +236,8 @@ class EndlessSkyTranslationService:
                     glossary=preparation.glossary_map,
                     declared_retained=preparation.declared_list,
                     source_lang_name=source_lang_name,
-                    target_lang_name=target_lang_name)
+                    target_lang_name=target_lang_name,
+                    term_metadata=preparation.term_metadata)
                 row.update(outcome)
                 if outcome["status"] == "approved":
                     pending.append({"file_name": file_name, "row": row})
@@ -475,6 +477,7 @@ class EndlessSkyTranslationService:
         declared_retained: Sequence[str],
         source_lang_name: str,
         target_lang_name: str,
+        term_metadata: Optional[Mapping[str, Mapping[str, Any]]] = None,
     ) -> Dict[str, Any]:
         key = str(candidate["key"])
         source_entry = context["source_by_key"].get(key)
@@ -524,7 +527,8 @@ class EndlessSkyTranslationService:
         # 输出治理核心: validate_entry precheck before any disk write.
         findings = validate_entry(source_entry, translation,
                                   glossary=glossary,
-                                  declared_retained=declared_retained)
+                                  declared_retained=declared_retained,
+                                  term_metadata=term_metadata)
         warnings = [self._finding_dict(finding) for finding in findings
                     if self._classification(finding) != CLASSIFICATION_STRUCTURAL]
         structural = [finding for finding in findings

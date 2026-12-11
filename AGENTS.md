@@ -148,3 +148,9 @@ guess a different Python environment or backend port. The default local service 
 Do not claim a workflow completed from request acceptance alone. Use persisted
 job state, validation results, output paths, and `allowed_actions` returned by
 Remis.
+
+## Semantic navigation
+
+- Prefer Serena / SolidLSP symbol overviews for Python, Rust, HTML and JSON; request large files by symbol or range. Use language servers for definitions, references and diagnostics. Use existing AST parsers and text search when needed.
+- Keep the verified LSP bridge for JavaScript/TypeScript, Twee and CSS/SCSS/LESS. The current built-in Serena adapter sends ordinary `.js` as TypeScript, affecting JSDoc diagnostics; keep JS/TS on the bridge until a verified upstream fix. Migrated languages are disabled in the bridge's shared configuration to avoid duplicate servers. Shared executables are configured once in the user Serena configuration; each workspace retains its own language selection, exclusions and `.serena/cache`. Run narrow diagnostics and relevant tests after changes. Keep semantic indexes separate from localization assets.
+- Use the existing Remis Agent API and MCP adapter for localization and audit operations. Do not use a semantic tool to modify or inspect Remis runtime databases.

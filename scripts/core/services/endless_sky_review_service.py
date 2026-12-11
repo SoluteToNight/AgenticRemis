@@ -14,6 +14,10 @@ from scripts.core.services.proofreading_service import ProofreadingConflictError
 from scripts.core.services.endless_sky_agent_errors import EndlessSkyAgentError
 
 
+async def _inline(function, *args):
+    return function(*args)
+
+
 class EndlessSkyReviewService:
     def __init__(self, agent, storage):
         self.agent = agent
@@ -94,13 +98,20 @@ class EndlessSkyReviewService:
             raise BatchConflict("review_empty_scope", "Scope contains no reviewable units.", 422)
         return tasks
 
-    async def context(self, project_id, task_id, offset=0, limit=100):
+    def _context_page(self, project_id, task_id, offset, limit):
         task = self.task(project_id, task_id)
         frozen = self.artifacts.get(task["artifact_ref"])
-        context = self.snapshots.context(frozen, offset, limit)
-        project = await self.agent._project(project_id)
-        context.update(self.evidence.context(frozen, context["members"], project))
+        return task, frozen, self.snapshots.context(frozen, offset, limit)
+
+    def _context_response(self, task, frozen, context, project, independent_archive):
+        context.update(self.evidence.context(
+            frozen, context["members"], project, independent_archive=independent_archive))
         return {"task": task, "context": context}
+
+    async def context(self, project_id, task_id, offset=0, limit=100, *, run_sync=_inline):
+        task, frozen, context = await run_sync(self._context_page, project_id, task_id, offset, limit)
+        project = await self.agent._project(project_id)
+        return await run_sync(self._context_response, task, frozen, context, project, run_sync is not _inline)
 
     async def claim(self, project_id, batch_id, reviewer, session_id, lease_seconds=900):
         self.batch(project_id, batch_id)
@@ -114,7 +125,7 @@ class EndlessSkyReviewService:
                     return {"task": None, "counts": self.repository.counts(batch_id)}
                 frozen = self.artifacts.get(task["artifact_ref"])
                 try:
-                    await self.snapshots.current(frozen, cache)
+                    await self.snapshots.current(frozen, cache, validation_only=True)
                 except BatchConflict as exc:
                     if exc.code not in {"review_baseline_stale", "review_dependency_stale"}:
                         raise
@@ -149,7 +160,7 @@ class EndlessSkyReviewService:
             EndlessSkySaveOperations(project).require_available("")
             stale = None
             try:
-                await self.snapshots.current(frozen)
+                await self.snapshots.current(frozen, validation_only=True)
             except (BatchConflict, ProofreadingConflictError, EndlessSkyAgentError, ValueError, OSError) as exc:
                 stale = str(exc)
             payload = {"action": action, "reason": reason, "member_patch": patch, "values": values,
@@ -183,7 +194,7 @@ class EndlessSkyReviewService:
                     raise BatchConflict("review_accept_invalid_state", "Accept only submitted results in this batch.")
                 result = self.repository.result(task["result_id"])
                 frozen = self.artifacts.get(task["artifact_ref"])
-                await self.snapshots.current(frozen, cache)
+                await self.snapshots.current(frozen, cache, validation_only=True)
                 if result["snapshot_ref"] != task["artifact_ref"]:
                     raise BatchConflict("review_result_snapshot_changed", "Result belongs to another frozen snapshot.")
                 if result.get("stale") or result["action"] not in {"accept_current", "set_translation"}:
@@ -199,7 +210,7 @@ class EndlessSkyReviewService:
         with EndlessSkySaveOperations(project).guard():
             EndlessSkySaveOperations(project).require_available("")
             frozen = self.artifacts.get(task["artifact_ref"])
-            await self.snapshots.current(frozen)
+            await self.snapshots.current(frozen, validation_only=True)
             return self.repository.retract(task_id, reason, actor)
 
     def runtime_context(self, project_id, task_id, digest, offset=0, limit=100):

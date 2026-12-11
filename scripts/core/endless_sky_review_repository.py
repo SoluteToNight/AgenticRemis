@@ -38,7 +38,7 @@ class EndlessSkyReviewRepository(BatchRepository):
                 (batch_id, max(1, min(limit, 500)), max(0, offset)))]
 
     def task(self, task_id):
-        with self.transaction() as connection:
+        with self.read_connection() as connection:
             row = connection.execute("SELECT * FROM es_review_tasks WHERE id=?", (task_id,)).fetchone()
             if not row:
                 raise BatchConflict("review_task_not_found", "Review task does not exist.", 404)

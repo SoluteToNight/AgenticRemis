@@ -65,7 +65,7 @@ async def get_proofread_data(service, project, target_file_path, file_id):
             "source_revision": hashlib.sha256(source_file.read_bytes()).hexdigest(), **context}
 
 
-def _verify_frozen_source(adapter, target: Path, source_file: Path) -> None:
+def _verify_frozen_source(adapter, target: Path, source_file: Path, *, read_document=None) -> None:
     """Review §3.3 (源与目标修订): the output manifest freezes the English
     source revision the binding was built from. When that file no longer
     matches, the Agent must refresh the file and re-bind before saving."""
@@ -74,7 +74,7 @@ def _verify_frozen_source(adapter, target: Path, source_file: Path) -> None:
     if not recorded_hash:
         return
     try:
-        current = adapter.parse(source_file)
+        current = (read_document or adapter.parse)(source_file)
         observed_hash = hashlib.sha256(current.source_text.encode("utf-8")).hexdigest()
     except (OSError, UnicodeError, ValueError):
         observed_hash = None

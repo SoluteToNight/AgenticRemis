@@ -2,6 +2,8 @@
 import inspect
 from typing import Optional, List
 
+from anyio import CapacityLimiter, to_thread
+from anyio.lowlevel import RunVar
 from fastapi import APIRouter, HTTPException, Query
 
 from scripts.core.batch_repository import BatchConflict
@@ -19,6 +21,15 @@ from scripts.schemas.endless_sky_review import (
 )
 
 router = APIRouter(prefix="/endless-sky/reviews", tags=["Agent Endless Sky Review"])
+_context_workers = RunVar("es_review_context_workers")
+
+
+async def _context_io(function, *args):
+    limiter = _context_workers.get(None)
+    if limiter is None:
+        limiter = CapacityLimiter(2)
+        _context_workers.set(limiter)
+    return await to_thread.run_sync(function, *args, limiter=limiter)
 
 
 def _service():
@@ -123,7 +134,8 @@ async def heartbeat(request: ReviewHeartbeat):
 
 @router.get("/tasks/{task_id}/context")
 async def task_context(task_id: str, project_id: str, offset: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=500)):
-    return await _run(_service().context, project_id, task_id, offset, limit)
+    service = await _context_io(_service)
+    return await _run(service.context, project_id, task_id, offset, limit, run_sync=_context_io)
 
 
 @router.get("/tasks/{task_id}/history")

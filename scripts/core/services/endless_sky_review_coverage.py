@@ -49,7 +49,7 @@ class EndlessSkyReviewCoverage:
                                 (member["key"] in requirements and requirements[member["key"]]["source_hash"] == digest_bytes(member["source"].encode("utf-8")))
                                 or (member["key"] in previous and previous[member["key"]] != member["source"])]
                     entry = indexed.get(unit["unit_id"])
-                    reason = self._invalid(entry, project, file, unit, settings, archive, cache) if entry else "never_reviewed"
+                    reason = self._invalid(entry, project, file, unit, settings.revision, archive.values, cache) if entry else "never_reviewed"
                     status = "required" if required else "reviewed" if reason is None else "stale" if entry else "unreviewed"
                     statuses[status] += 1
                     rows.append({"unit_id": unit["unit_id"], "file_id": record["file_id"], "file_name": file["file_name"],
@@ -69,7 +69,7 @@ class EndlessSkyReviewCoverage:
                 "files": files, "failed_files": failures, "units": rows,
                 "complete": bool(files) and not failures and all(file["complete"] or file["units"] == 0 for file in files)}
 
-    def _invalid(self, entry, project, file, unit, settings, archive, cache):
+    def _invalid(self, entry, project, file, unit, config_revision, archive_values, cache):
         try:
             receipt = self.artifacts.get(entry["receipt_ref"])
             verified_unit = self.artifacts.get(receipt["unit_ref"])
@@ -78,7 +78,7 @@ class EndlessSkyReviewCoverage:
                     or receipt["result_id"] != entry["result_id"]):
                 return "receipt_identity_mismatch"
             if (verified_unit["baseline"] != unit["baseline"] or receipt["source_revision"] != file["source_revision"]
-                    or receipt["config_revision"] != settings.revision):
+                    or receipt["config_revision"] != config_revision):
                 return "content_or_policy_changed"
             plans = cache.setdefault("_plans", {})
             if entry["plan_id"] not in plans:
@@ -94,7 +94,7 @@ class EndlessSkyReviewCoverage:
             if operation["stage"] != "verified":
                 return "application_rolled_back_or_incomplete"
             binding = {**operation["archive_binding"], "sources": {member["key"]: member["source"] for member in unit["members"]}}
-            archived = archive.values(binding)
+            archived = archive_values(binding)
             if archived != {member["key"]: member["target"] for member in unit["members"]}:
                 return "archive_changed"
             dependencies = self.artifacts.get(receipt["dependency_ref"])

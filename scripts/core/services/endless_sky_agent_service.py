@@ -234,6 +234,7 @@ class EndlessSkyAgentService:
                     declared_retained=settings.declared_retained,
                     policy_fingerprint=policy_fingerprint,
                     on_source=source_review,
+                    term_metadata=settings.term_metadata,
                 )
                 if not _write_locked:
                     from scripts.core.services.endless_sky_review_coverage import EndlessSkyReviewCoverage
@@ -581,6 +582,7 @@ class EndlessSkyAgentService:
                 glossary=settings.glossary,
                 declared_retained=settings.declared_retained,
                 policy_fingerprint=policy_fingerprint,
+                term_metadata=settings.term_metadata,
             )
         except ValueError as exc:
             raise EndlessSkyAgentError(

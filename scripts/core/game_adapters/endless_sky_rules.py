@@ -431,22 +431,127 @@ def matched_glossary_terms(source: str,
             if not _consumed_by_longer(term, hits[term], hits)]
 
 
+_STAR_COMPOUND_NEXT = frozenset("系球域区际港图舰群团云座门轨环体盗霸海航")
+
+
+def _suffix_candidates_for_term(meta: Mapping[str, Any]) -> Tuple[str, ...]:
+    """Return redundant CJK suffixes to watch based on term entity_type / origin."""
+    entity_type = str(meta.get("entity_type") or "").lower()
+    origin = str(meta.get("origin") or "").lower()
+    if entity_type in {"planet", "system"} or "planet" in origin or "system" in origin:
+        return ("星",)
+    if entity_type == "ship" or "ship" in origin:
+        return ("号", "级")
+    return ()
+
+
+def _detect_suffix_residue(
+    term: str, expected: str, source: str, target: str, meta: Mapping[str, Any],
+    *, forbidden: Iterable[str] = (), is_plural_slot: bool = False,
+) -> List[str]:
+    """Detect residual old suffixes (XX星 / XX号 / XX级) when expected is a substring."""
+    expected_clean = expected.strip()
+    if len(expected_clean) < 2 or expected_clean not in target:
+        return []
+    suffixes = _suffix_candidates_for_term(meta)
+    if not suffixes:
+        return []
+    forbidden_set = set(forbidden)
+    normalized_target = " ".join(target.strip().split())
+    residues: List[str] = []
+    for suf in suffixes:
+        if expected_clean.endswith(suf):
+            continue
+        form = f"{expected_clean}{suf}"
+        if form in forbidden_set or form not in target:
+            continue
+        if suf == "级":
+            if is_plural_slot and normalized_target == form:
+                continue
+            if re.search(
+                r"(?<![A-Za-z0-9_])" + re.escape(term) + r"[\s-]+class\b",
+                source,
+                re.IGNORECASE,
+            ):
+                continue
+        for match in re.finditer(re.escape(form), target):
+            if suf == "星":
+                next_idx = match.end()
+                if next_idx < len(target) and target[next_idx] in _STAR_COMPOUND_NEXT:
+                    continue
+            residues.append(form)
+            break
+    return residues
+
+
 def check_terminology(source: str, target: str, glossary: Optional[Mapping[str, str]] = (),
                       *, key: Optional[str] = None,
-                      line_number: Optional[int] = None) -> List[EsValidationResult]:
-    """Glossary deviation: source contains the term, target lacks its rendering.
+                      line_number: Optional[int] = None,
+                      term_metadata: Optional[Mapping[str, Mapping[str, Any]]] = None,
+                      is_plural_slot: bool = False) -> List[EsValidationResult]:
+    """Glossary deviation: source contains the term, target lacks its rendering
+    or retains a forbidden / superseded / residual-suffix form.
 
     ``glossary`` maps an English term to its required translation. With an
     empty mapping the check skips quietly (storage comes in a later batch).
     Matching is whole-word with longest-match priority
     (``matched_glossary_terms``), never raw substring containment.
+
+    When ``expected`` *is* present in ``target`` (for example, after dropping
+    a redundant suffix such as ``兰德星 -> 兰德`` or ``巨兽级 -> 巨兽`` where
+    the new target is a substring of the old one), ``term_metadata`` lets the
+    rule still catch:
+    - explicit ``forbidden_forms`` (including superseded shortened translations);
+    - standalone residual suffixes (``星`` for planet/system, ``号``/``级`` for
+      ship) while exempting CJK compounds (``星系``/``星球``/``星域``/...) and
+      explicit English ``-class`` / ship plural slots.
     """
     if not glossary:
         return []
     findings: List[EsValidationResult] = []
+    meta_map = term_metadata or {}
     for term in matched_glossary_terms(source, glossary):
         expected = glossary[term]
+        meta = meta_map.get(term) or {}
         if expected in target:
+            forbidden = [str(item) for item in (meta.get("forbidden_forms") or ()) if str(item)]
+            reported_forbidden: List[str] = []
+            for banned in forbidden:
+                banned_present = (
+                    banned in target.replace(expected, "")
+                    if banned in expected
+                    else banned in target
+                )
+                if banned_present:
+                    reported_forbidden.append(banned)
+                    findings.append(_finding(
+                        CLASSIFICATION_QUALITY, "es.term_deviation",
+                        f"Glossary term {term!r} uses forbidden/superseded form {banned!r} "
+                        f"instead of {expected!r}",
+                        key=key, line_number=line_number,
+                        params={
+                            "term": term,
+                            "expectedTranslation": expected,
+                            "reason": "forbidden_form",
+                            "forbiddenForm": banned,
+                        },
+                        text_sample=source))
+            for residue in _detect_suffix_residue(
+                term, expected, source, target, meta,
+                forbidden=reported_forbidden, is_plural_slot=is_plural_slot,
+            ):
+                findings.append(_finding(
+                    CLASSIFICATION_QUALITY, "es.term_deviation",
+                    f"Glossary term {term!r} appears with residual suffix form {residue!r} "
+                    f"instead of {expected!r}",
+                    key=key, line_number=line_number,
+                    params={
+                        "term": term,
+                        "expectedTranslation": expected,
+                        "reason": "suffix_residue",
+                        "residueForm": residue,
+                    },
+                    text_sample=source))
             continue
         findings.append(_finding(
             CLASSIFICATION_QUALITY, "es.term_deviation",
@@ -532,7 +637,8 @@ def check_insufficient_context(entry: Entry) -> List[EsValidationResult]:
 # ---------------------------------------------------------------------------
 def validate_entry(entry: Entry, target: str, *, glossary: Optional[Mapping[str, str]] = None,
                    declared_retained: Iterable[str] = (),
-                   expected_source: Optional[str] = None) -> List[EsValidationResult]:
+                   expected_source: Optional[str] = None,
+                   term_metadata: Optional[Mapping[str, Mapping[str, Any]]] = None) -> List[EsValidationResult]:
     """Run every entry-level rule for one candidate translation.
 
     Structural checks are skipped for an empty target: an empty translation
@@ -543,6 +649,7 @@ def validate_entry(entry: Entry, target: str, *, glossary: Optional[Mapping[str,
     source = entry.value
     key = entry.key
     line_number = entry.line_number
+    is_plural_slot = str((entry.metadata or {}).get("keyword") or "").lower() == "plural"
     findings: List[EsValidationResult] = []
     if target:
         findings.extend(check_token_encoding(source, target, key=key, line_number=line_number))
@@ -551,7 +658,9 @@ def validate_entry(entry: Entry, target: str, *, glossary: Optional[Mapping[str,
     findings.extend(check_english_status(source, target, declared_retained,
                                          key=key, line_number=line_number))
     findings.extend(check_terminology(source, target, glossary,
-                                      key=key, line_number=line_number))
+                                      key=key, line_number=line_number,
+                                      term_metadata=term_metadata,
+                                      is_plural_slot=is_plural_slot))
     findings.extend(check_whitespace_anomalies(source, target,
                                                key=key, line_number=line_number))
     findings.extend(check_source_changed(source, expected_source,
@@ -562,7 +671,8 @@ def validate_entry(entry: Entry, target: str, *, glossary: Optional[Mapping[str,
 def check_candidate(entries: Iterable[Entry], key: str, target: str, *,
                     glossary: Optional[Mapping[str, str]] = None,
                     declared_retained: Iterable[str] = (),
-                    expected_source: Optional[str] = None) -> List[EsValidationResult]:
+                    expected_source: Optional[str] = None,
+                    term_metadata: Optional[Mapping[str, Mapping[str, Any]]] = None) -> List[EsValidationResult]:
     """Validate a candidate save against the entry list (review §4.4 step 3).
 
     A candidate that does not bind to exactly one entry is rejected before
@@ -575,13 +685,15 @@ def check_candidate(entries: Iterable[Entry], key: str, target: str, *,
     entry = next(entry for entry in entry_list if entry.key == key)
     return validate_entry(entry, target, glossary=glossary,
                           declared_retained=declared_retained,
-                          expected_source=expected_source)
+                          expected_source=expected_source,
+                          term_metadata=term_metadata)
 
 
 def validate_document(document: Document, targets: Optional[Mapping[str, str]] = None, *,
                       glossary: Optional[Mapping[str, str]] = None,
                       declared_retained: Iterable[str] = (),
-                      expected_sources: Optional[Mapping[str, str]] = None
+                      expected_sources: Optional[Mapping[str, str]] = None,
+                      term_metadata: Optional[Mapping[str, Mapping[str, Any]]] = None
                       ) -> List[EsValidationResult]:
     """Scan a whole document.
 
@@ -608,7 +720,8 @@ def validate_document(document: Document, targets: Optional[Mapping[str, str]] =
             expected_source = expected_sources.get(entry.key)
         findings.extend(validate_entry(entry, target, glossary=glossary,
                                        declared_retained=declared_retained,
-                                       expected_source=expected_source))
+                                       expected_source=expected_source,
+                                       term_metadata=term_metadata))
         findings.extend(check_insufficient_context(entry))
     return findings
 

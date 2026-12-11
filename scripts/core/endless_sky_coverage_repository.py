@@ -9,12 +9,12 @@ class EndlessSkyCoverageRepository(EndlessSkyReviewRepository):
             return connection.execute("SELECT 1 FROM es_review_coverage WHERE project_id=? LIMIT 1", (project_id,)).fetchone() is not None
 
     def coverage(self, project_id):
-        with self.transaction() as connection:
+        with self.read_connection() as connection:
             rows = connection.execute("SELECT * FROM es_review_coverage WHERE project_id=?", (project_id,))
             return {row["unit_id"]: dict(row) for row in rows}
 
     def requirements(self, project_id):
-        with self.transaction() as connection:
+        with self.read_connection() as connection:
             rows = connection.execute("SELECT * FROM es_review_requirements WHERE project_id=?", (project_id,))
             return {row["member_key"]: dict(row) for row in rows}
 

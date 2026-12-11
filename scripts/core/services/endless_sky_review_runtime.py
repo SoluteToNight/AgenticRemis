@@ -187,9 +187,13 @@ def require_dependencies(dependencies, allowed_updates=None, cache=None):
 
 
 def inventory_digest(root):
-    return fingerprint([(path.relative_to(root).as_posix(), digest_file(path))
-                        for path in sorted(root.rglob("*.txt")) if path.is_file()
-                        and not any(part.startswith(".") for part in path.relative_to(root).parts)])
+    observed = []
+    for path in sorted(root.rglob("*.txt")):
+        relative = path.relative_to(root)
+        if any(part.startswith(".") for part in relative.parts) or not path.is_file():
+            continue
+        observed.append((relative.as_posix(), digest_file(path)))
+    return fingerprint(observed)
 
 
 def _cycles(edges):

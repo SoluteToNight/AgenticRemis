@@ -6,6 +6,7 @@ import hashlib
 from pathlib import Path
 from weakref import WeakKeyDictionary
 
+from scripts.core.archive_operation import archive_read_snapshot
 from scripts.core.batch_artifacts import BatchArtifacts, fingerprint
 from scripts.core.game_adapters.endless_sky import EndlessSkyAdapter
 from scripts.core.services.endless_sky_agent_errors import EndlessSkyAgentError
@@ -99,15 +100,24 @@ class EndlessSkyArchiveBinding:
         binding["before"] = self.values(binding) if version is not None else self._historical_values(binding)
         return binding
 
-    def _historical_values(self, binding):
+    def _historical_values(self, binding, connection=None):
+        if connection is None:
+            connection = self.archive.connection
+            mod_id = self._mod_id()
+        else:
+            row = connection.execute("SELECT mod_id FROM mod_identities WHERE remote_file_id=?",
+                                     (self.project["project_id"],)).fetchone()
+            if row is None:
+                raise EndlessSkyAgentError("es_archive_project_missing", "Initialize the project's source archive first.", 409)
+            mod_id = row["mod_id"]
         values = {key: None for key in binding["sources"]}
-        rows = self.archive.connection.execute(
+        rows = connection.execute(
             "SELECT s.entry_key,s.source_text,t.translated_text FROM source_entries s "
             "JOIN source_versions v ON v.version_id=s.version_id "
             "JOIN translated_entries t ON t.source_entry_id=s.source_entry_id "
             "WHERE v.mod_id=? AND s.file_path=? AND t.language_code=? AND t.translated_text IS NOT NULL "
             "ORDER BY t.last_translated_at DESC,v.version_id DESC",
-            (self._mod_id(), binding["file_name"], binding["language"]))
+            (mod_id, binding["file_name"], binding["language"]))
         found = set()
         for row in rows:
             key = row["entry_key"]
@@ -164,15 +174,21 @@ class EndlessSkyArchiveBinding:
             WHERE current.version_id=?
         """, (mod_id, version, version))
 
-    def values(self, binding):
+    def read_committed_values(self, binding):
+        with archive_read_snapshot(self.archive) as connection:
+            return self.values(binding, connection)
+
+    def values(self, binding, connection=None):
         if binding["version_id"] is None:
-            return dict(binding["before"]) if "before" in binding else self._historical_values(binding)
+            return dict(binding["before"]) if "before" in binding else self._historical_values(binding, connection)
+        if connection is None:
+            connection = self.archive.connection
         actual, sources = {}, {}
         keys = list(binding["sources"])
         for offset in range(0, len(keys), 250):
             chunk = keys[offset:offset + 250]
             placeholders = ",".join("?" for _ in chunk)
-            rows = self.archive.connection.execute(
+            rows = connection.execute(
                 "SELECT s.entry_key,s.source_text,t.translated_text FROM source_entries s "
                 "LEFT JOIN translated_entries t ON t.source_entry_id=s.source_entry_id AND t.language_code=? "
                 "WHERE s.version_id=? AND s.file_path=? AND s.entry_key IN (" + placeholders + ")",

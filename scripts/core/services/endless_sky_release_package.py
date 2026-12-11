@@ -22,6 +22,10 @@ from scripts.core.batch_artifacts import BatchArtifacts
 from scripts.core.batch_repository import BatchConflict
 from scripts.core.game_adapters.endless_sky import EndlessSkyAdapter
 from scripts.core.services.endless_sky_agent_errors import EndlessSkyAgentError
+from scripts.core.services.endless_sky_display_names import (
+    load_project_glossary_terms,
+    render_display_names_file,
+)
 
 
 class EndlessSkyReleasePackager:
@@ -73,7 +77,11 @@ class EndlessSkyReleasePackager:
                 commit_sha = self._resolve_commit(repo, release_tag)
                 self._require_commit(commit_sha, expected_commit_sha)
                 lookup = await self._build_translation_lookup(project, language)
-                frozen = self._freeze(artifacts, repo, release_tag, commit_sha, project_id, language, lookup)
+                display_name_terms = load_project_glossary_terms(project_id, language=language)
+                frozen = self._freeze(
+                    artifacts, repo, release_tag, commit_sha, project_id, language, lookup,
+                    display_name_terms=display_name_terms,
+                )
                 snapshot_id = artifacts.put(frozen)
             return self._materialize(artifacts, frozen, snapshot_id, Path(output_dir), create_zip, create_source_zip)
         except BatchConflict as exc:
@@ -85,8 +93,12 @@ class EndlessSkyReleasePackager:
             raise EndlessSkyAgentError("es_release_commit_mismatch",
                                        f"Expected upstream {expected}, found {actual}.", status_code=409)
 
-    def _freeze(self, artifacts, repo, release_tag, commit_sha, project_id, language, lookup):
+    def _freeze(
+        self, artifacts, repo, release_tag, commit_sha, project_id, language, lookup,
+        *, display_name_terms=None,
+    ):
         tier_counts = dict.fromkeys(("current_exact", "archive_exact", "unique_source", "fallback_english"), 0)
+        display_names_generated: dict[str, int] = {}
         files = {}
         with tempfile.TemporaryDirectory(prefix="es-release-tag-") as tmp:
             extract_root = Path(tmp)
@@ -103,6 +115,13 @@ class EndlessSkyReleasePackager:
                     "source": artifacts.put(source),
                     "translation": artifacts.put(translated),
                 }
+            if display_name_terms:
+                dn_text, display_names_generated = render_display_names_file(data_root, display_name_terms)
+                if dn_text:
+                    files["_ui/display names.txt"] = {
+                        "source": artifacts.put(""),
+                        "translation": artifacts.put(dn_text),
+                    }
         return {
             "schema": "es-release-v1",
             "project_id": project_id,
@@ -113,6 +132,7 @@ class EndlessSkyReleasePackager:
             "translation_snapshot_id": artifacts.put({path: item["translation"] for path, item in files.items()}),
             "files": files,
             "tier_counts": tier_counts,
+            "display_names_generated": display_names_generated,
         }
 
     def _translate_file(self, source, resource, language, lookup, tier_counts):
@@ -155,6 +175,7 @@ class EndlessSkyReleasePackager:
             "fallback_english_entries": tier_counts["fallback_english"],
             "coverage_pct": round(translated / total_entries * 100, 2) if total_entries else 100.0,
             "tier_counts": tier_counts,
+            "display_names_generated": frozen.get("display_names_generated", {}),
         }
         with tempfile.TemporaryDirectory(prefix=".es-release-", dir=out_root.parent) as tmp:
             staging = Path(tmp)

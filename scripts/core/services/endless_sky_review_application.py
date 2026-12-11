@@ -39,7 +39,7 @@ class EndlessSkyReviewApplication:
                     raise BatchConflict("review_apply_requires_acceptance", "Plan only current admin-accepted results.")
                 result = self.repository.result(task["result_id"])
                 frozen = self.reviews.artifacts.get(task["artifact_ref"])
-                await self.reviews.snapshots.current(frozen, cache)
+                await self.reviews.snapshots.current(frozen, cache, validation_only=True)
                 files[frozen["file_id"]].append((task, result, frozen))
                 results[task["id"]] = result["id"]
             if not results:
@@ -111,7 +111,7 @@ class EndlessSkyReviewApplication:
                         cache = {"_dependencies": dependency_cache}
                         for reference in file["tasks"].values():
                             frozen = self.reviews.artifacts.get(reference)
-                            await self.reviews.snapshots.current(frozen, cache, allowed)
+                            await self.reviews.snapshots.current(frozen, cache, allowed, validation_only=True)
                     if file["file_id"] not in plan["outputs"]:
                         result = await writer.save(
                             file["file_id"], file["target_path"], file["entries"], file["base_revision"],

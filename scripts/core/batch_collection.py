@@ -41,7 +41,7 @@ def translation_issues(
         if compare_tags(entry["source"], translation).is_mismatch or compare_newlines(entry["source"], translation).is_mismatch:
             issues.append({"code": "token_integrity_error"})
     allow_empty = snapshot["adapter_id"] == "endless_sky" and (
-        not entry["source"] or entry.get("field_role") in {"word", "phrase_word"}
+        not entry["source"].strip() or entry.get("field_role") in {"word", "phrase_word"}
     )
     if not translation.strip() and not allow_empty:
         issues.append({"code": "empty_output"})

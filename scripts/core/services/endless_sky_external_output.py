@@ -211,7 +211,8 @@ class EndlessSkyExternalOutputService:
         source_doc = self.adapter.parse_text(source_bytes.decode("utf-8"), source_path, {"relative_path": rel})
         archive_file = _archive_source_relative(discovery, source_path, source_root)
 
-        findings = self.scanner._file_findings(source_doc, target_doc, target_text, settings.glossary, settings.declared_retained)
+        findings = self.scanner._file_findings(source_doc, target_doc, target_text, settings.glossary,
+                                               settings.declared_retained, term_metadata=settings.term_metadata)
         blockers = [self._finding_dict(f) for f in findings if self._is_structural(f)]
         warnings = [self._finding_dict(f) for f in findings if self._is_quality(f)]
 

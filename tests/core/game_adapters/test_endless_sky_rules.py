@@ -479,3 +479,43 @@ def test_blocking_vs_non_blocking_grading():
         assert finding.ruleset_version == "es-v2"
         assert finding.details_params["ruleset_version"] == "es-v2"
         assert finding.details_params["repairQueue"] is False
+
+
+def test_terminology_catches_forbidden_forms_and_suffix_residue():
+    glossary = {
+        "Tangled Shroud": "纠缠帷幕",
+        "Rand": "兰德",
+        "Kornephoros": "河中",
+        "Behemoth": "巨兽",
+        "Star Queen": "星后",
+        "Polari": "波拉里",
+    }
+    term_metadata = {
+        "Tangled Shroud": {"forbidden_forms": ["纠缠帷幕星"]},
+        "Rand": {"entity_type": "planet", "origin": "Republic/Planet.json"},
+        "Kornephoros": {"entity_type": "system", "origin": "Republic/System.json"},
+        "Behemoth": {"entity_type": "ship", "origin": "Human/Human ships.json"},
+        "Star Queen": {"entity_type": "ship", "origin": "Human/Human ships.json"},
+        "Polari": {"entity_type": "ship", "origin": "General/Alien ships.json"},
+    }
+    findings = check_terminology(
+        "Crossing the Tangled Shroud toward Rand in Kornephoros with a Behemoth, a Polari-class scout, and the Star Queen.",
+        "穿越纠缠帷幕星前往河中星系的兰德星，同行有一艘巨兽级、一艘波拉里级侦察船和星后号。",
+        glossary,
+        term_metadata=term_metadata,
+    )
+    by_term = {f.details_params["term"]: f for f in findings}
+    assert sorted(by_term) == ["Behemoth", "Rand", "Star Queen", "Tangled Shroud"]
+    assert by_term["Tangled Shroud"].details_params["reason"] == "forbidden_form"
+    assert by_term["Tangled Shroud"].details_params["forbiddenForm"] == "纠缠帷幕星"
+    assert by_term["Rand"].details_params["reason"] == "suffix_residue"
+    assert by_term["Rand"].details_params["residueForm"] == "兰德星"
+    assert by_term["Behemoth"].details_params["residueForm"] == "巨兽级"
+    assert by_term["Star Queen"].details_params["residueForm"] == "星后号"
+    # Ship plural slot `<name>级` is exempted
+    plural_findings = check_terminology(
+        "Behemoth", "巨兽级", {"Behemoth": "巨兽"},
+        term_metadata={"Behemoth": {"entity_type": "ship"}},
+        is_plural_slot=True,
+    )
+    assert plural_findings == []

@@ -213,3 +213,47 @@ def test_translation_job_rejects_policy_change_during_generation(client, bound_t
     assert response.json()["totals"] == {"saved": 0, "rejected": 0, "failed": 1}
     assert response.json()["entries"][0]["codes"] == ["proofreading_revision_conflict"]
     assert es.zh_file.read_bytes() == before
+
+
+def test_project_context_extracts_shortened_previous_translation_as_forbidden():
+    from scripts.core.services.endless_sky_project_context import EndlessSkyProjectContextService
+
+    evidence = [
+        {
+            "translations": {"en": "Rand", "zh-CN": "兰德"},
+            "variants": {"en": []},
+            "metadata": {
+                "source_text": "Rand",
+                "terminology": {
+                    "context_keys": ["es-slice:Republic/Planet.json"],
+                    "evidence_refs": [
+                        {"role": "es_slice_effective_selector", "selector": {"entity_type": "planet"}},
+                    ],
+                    "human_review": {"previous_translation": "兰德星"},
+                },
+            },
+        },
+        {
+            "translations": {"en": "Tangled Shroud", "zh-CN": "纠缠帷幕"},
+            "variants": {"en": []},
+            "metadata": {
+                "source_text": "Tangled Shroud",
+                "terminology": {
+                    "evidence_refs": [
+                        {
+                            "role": "es_slice_source_record",
+                            "origin": "region.json",
+                            "raw_term": {"zh": "纠缠帷幕", "policy": {"forbidden_forms": ["纠缠帷幕星"]}},
+                        },
+                    ],
+                },
+            },
+        },
+    ]
+    meta = EndlessSkyProjectContextService._build_term_metadata(
+        evidence, {"Rand": "兰德", "Tangled Shroud": "纠缠帷幕"},
+    )
+    assert meta["Rand"]["entity_type"] == "planet"
+    assert meta["Rand"]["origin"] == "Republic/Planet.json"
+    assert "兰德星" in meta["Rand"]["forbidden_forms"]
+    assert "纠缠帷幕星" in meta["Tangled Shroud"]["forbidden_forms"]

@@ -55,8 +55,7 @@ def note_manifest_write(manifest_path: Path, manifest: dict) -> None:
     _MANIFEST_CACHE[key] = (signature, manifest)
 
 
-def output_record(path: str | Path) -> tuple[Path | None, dict]:
-    target = Path(path).resolve()
+def _find_output_record(target: Path) -> tuple[Path | None, dict]:
     for parent in target.parents:
         candidate = parent / MANIFEST
         if not candidate.is_file():
@@ -66,8 +65,18 @@ def output_record(path: str | Path) -> tuple[Path | None, dict]:
             manifest = json.loads(candidate.read_text(encoding="utf-8"))
         record = manifest.get("files", {}).get(target.relative_to(parent).as_posix())
         if record is not None:
-            return parent, copy.deepcopy(record)
+            return parent, record
     return None, {}
+
+
+def output_record(path: str | Path) -> tuple[Path | None, dict]:
+    parent, record = _find_output_record(Path(path).resolve())
+    return parent, copy.deepcopy(record)
+
+
+def output_needs_review(resolved: Path) -> bool:
+    _, record = _find_output_record(resolved)
+    return any(entry.get("needs_review") for entry in record.get("entries", []))
 
 
 def source_values(path: str | Path) -> dict[str, str]:

@@ -1,5 +1,5 @@
 """Durable, independently versioned ledger for Agent batch workflows."""
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 import json
 from pathlib import Path
 import sqlite3
@@ -34,6 +34,13 @@ class BatchRepository:
             from .endless_sky_coverage_schema import migrate_coverage_ledger
             migrate_coverage_ledger(db)
             db.execute("PRAGMA user_version=3")
+
+    @contextmanager
+    def read_connection(self):
+        uri = self.path.resolve().as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True, timeout=30)) as db:
+            db.row_factory = sqlite3.Row
+            yield db
 
     @contextmanager
     def transaction(self):
