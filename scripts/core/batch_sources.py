@@ -87,7 +87,7 @@ async def freeze_sources(manager, request, *, preserve_resource_metadata=False):
             entries.append({**policy.entry_metadata(entry),
                             "id": "e_" + fingerprint([relative, entry.key])[:24], "key": entry.key,
                             "source": value, "original_text": entry.value,
-                            "context": f"{relative}:{entry.line_number} {contexts.get(entry.key, '')}"})
+                            "context": policy.entry_context(relative, entry, contexts.get(entry.key, ""))})
         if len({entry["key"] for entry in entries}) != len(entries):
             raise BatchConflict("duplicate_source_key", "Source keys must be unique within each file.")
         if digest_file(path) != before:

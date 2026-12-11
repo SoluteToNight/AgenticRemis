@@ -23,6 +23,9 @@ class TranslationRunPolicy:
     def entry_metadata(self, entry):
         return {}
 
+    def entry_context(self, relative, entry, context):
+        return f"{relative}:{entry.line_number} {context}"
+
     def visible_text(self, source):
         return source
 
