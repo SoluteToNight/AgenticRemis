@@ -31,6 +31,7 @@ def get_translation_run_service():
         TranslationRunRepository(storage / "runs.sqlite"), BatchArtifacts(storage / "artifacts"),
         project_manager, archive_manager, Path(DEST_DIR) / "agent_translation_runs", get_batch_service().terms,
         BatchProjectGuard(TaskRepository(REMIS_DB_PATH)),
+        db_path=REMIS_DB_PATH,
     )
 
 
@@ -48,6 +49,12 @@ async def list_runs(project_id: str | None = None, limit: int = Query(25, ge=1, 
 @router.get("/{run_id}")
 async def status(run_id: str, service=Depends(get_translation_run_service)):
     return await operation(service.status, run_id)
+
+
+@router.get("/{run_id}/terminology")
+async def terminology(run_id: str, query: str = "", limit: int = Query(50, ge=1, le=200),
+                      service=Depends(get_translation_run_service)):
+    return await operation(run_in_threadpool, service.terminology, run_id, query, limit)
 
 
 @router.post("/{run_id}/claim")

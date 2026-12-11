@@ -59,6 +59,59 @@ def read_batch(client, run_url, claimed):
     return batch_url, lease, response.json()
 
 
+def test_game_adapter_can_supply_run_policy(make_client, monkeypatch):
+    from scripts.app_settings import GAME_PROFILES_BY_ID
+    from scripts.core.game_adapters import legacy, registry
+    from scripts.core.game_adapters.translation_run_policy import RunPreparation, TranslationRunPolicy
+
+    class FixturePolicy(TranslationRunPolicy):
+        modes = frozenset({"full", "sample"})
+        entry_keys = (*TranslationRunPolicy.entry_keys, "sample_row")
+
+        def entry_metadata(self, entry):
+            return {"sample_row": entry.metadata["row_index"]}
+
+        async def prepare(self, manager, db_path, snapshot, settings):
+            if settings["mode"] == "sample":
+                snapshot["files"][0]["entries"] = snapshot["files"][0]["entries"][:1]
+            return RunPreparation(terms=[{"concept_id": "concrete", "source": "Concrete",
+                                          "translation": "混凝土"}], state={"fixture": True})
+
+        def batch_evidence(self, snapshot, state, project):
+            return lambda relative, entries, terms: {"sample_evidence": state}
+
+        def validate_entry(self, entry, translation):
+            return [] if translation.startswith("混凝土") else [{"code": "sample_term_required"}]
+
+    class FixtureAdapter(legacy.LegacyAdapter):
+        def __init__(self):
+            super().__init__(GAME_PROFILES_BY_ID["surviving_mars"])
+
+        def translation_run_policy(self):
+            return FixturePolicy()
+
+    monkeypatch.setattr(legacy, "FixtureAdapter", FixtureAdapter, raising=False)
+    monkeypatch.setitem(registry.ADAPTER_FACTORIES, "surviving_mars", ("legacy", "FixtureAdapter"))
+    client = make_client()
+    result = create(client, mode="sample")
+    assert result["adapter_policy"] == {"fixture": True}
+    assert result["progress"]["entries"] == 1
+    run_url = f"{ROOT}/{result['id']}"
+    assert client.get(run_url + "/terminology", params={"query": "Concrete"}).json()["total"] == 1
+    batch_url, lease, batch = read_batch(client, run_url, claim(client, run_url))
+    assert batch["sample_evidence"] == {"fixture": True}
+    entry = batch["entries"][0]
+    assert isinstance(entry["sample_row"], int)
+    response = client.post(batch_url + "/submit", json={
+        **lease, "entries": [{"entry_id": entry["id"], "translation": "其他资源"}],
+    })
+    assert response.json()["retry"] == 1
+    assert client.get(run_url + "/problems").json()["batches"][0]["entries"][0]["codes"] == [
+        "sample_term_required",
+    ]
+
+
+
 def test_restart_resumes_only_failed_entries_and_applies_approved_result(make_client, batch_environment):
     client = make_client()
     run = create(client)

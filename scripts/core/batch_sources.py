@@ -4,6 +4,7 @@ from pathlib import Path, PurePosixPath
 from scripts.core.batch_artifacts import digest_file, fingerprint
 from scripts.core.batch_repository import BatchConflict
 from scripts.core.game_adapters.registry import get_adapter, resource_adapter
+from scripts.core.game_adapters.translation_run_policy import run_policy_for
 from scripts.schemas.common import LanguageCode
 
 
@@ -46,6 +47,7 @@ async def freeze_sources(manager, request, *, preserve_resource_metadata=False):
     root = Path(project["source_path"]).resolve(strict=True)
     source_lang = language_configuration(project.get("source_language", "en"))
     adapter = get_adapter(profile)
+    policy = run_policy_for(adapter)
     resources = {}
     if preserve_resource_metadata and resource_adapter(profile):
         discovery = adapter.discover(root, source_lang, project.get("game_version"))
@@ -82,7 +84,8 @@ async def freeze_sources(manager, request, *, preserve_resource_metadata=False):
             value = translations.get(entry.key, entry.value)
             if request.source_column == "Translation" and not value.strip():
                 raise BatchConflict("source_translation_missing", "The selected source-language column has an empty eligible value.")
-            entries.append({"id": "e_" + fingerprint([relative, entry.key])[:24], "key": entry.key,
+            entries.append({**policy.entry_metadata(entry),
+                            "id": "e_" + fingerprint([relative, entry.key])[:24], "key": entry.key,
                             "source": value, "original_text": entry.value,
                             "context": f"{relative}:{entry.line_number} {contexts.get(entry.key, '')}"})
         if len({entry["key"] for entry in entries}) != len(entries):

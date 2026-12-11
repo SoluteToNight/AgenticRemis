@@ -66,3 +66,5 @@ eligibility. Language review remains available for substantive doubts.
 3. If the submit response is lost, repeat the same submission. An expired lease
    cannot make a new submission. Send only the batch ID and receipt counts to
    the main agent. Report a tool failure if the submission could not be verified.
+
+Adapter developers can follow the [game registration guide](../../../../docs/en/developer/game-adapter-translation-runs.md).
