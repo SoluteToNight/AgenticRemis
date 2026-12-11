@@ -103,7 +103,7 @@ the game's Mod Editor. [Read the guide](docs/en/user-guides/surviving-mars.md).
 RimWorld and Project Zomboid adapters are **Preview**, and their generated
 packages have not been validated in-game. Existing Paradox workflows remain
 available. These labels describe adapter maturity, not complete mod coverage.
-[Release notes](docs/zh/developer/release-v3.2.1.md) ·
+[Release notes](docs/archive/developer-history/pre-cleanup-2026-12-11/docs/zh/developer/release-v3.2.1.md) ·
 [Standalone FPK extractor](https://github.com/Drlinglong/remis-fpk).
 
 
@@ -227,7 +227,7 @@ The benchmark runs Remis production prompt construction, glossary injection, str
 - whether a repair model damages text that was already correct;
 - generation latency and model/runtime configuration.
 
-The first local-model study evaluated four models on seven frozen cases and exposed meaningful differences between language quality, formatting stability, latency, contextual glossary use, and repair restraint. See the [benchmark design](docs/zh/developer/translation_quality_benchmark.md) and [first engineering report](docs/zh/developer/translation_quality_benchmark_report_2026-07-15.md).
+The first local-model study evaluated four models on seven frozen cases and exposed meaningful differences between language quality, formatting stability, latency, contextual glossary use, and repair restraint. See the [benchmark design](docs/zh/developer/translation_quality_benchmark.md) and [first engineering report](docs/archive/developer-history/pre-cleanup-2026-12-11/docs/zh/developer/translation_quality_benchmark_report_2026-07-15.md).
 
 ## System Architecture
 

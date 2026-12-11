@@ -11,8 +11,8 @@
 ## 0. 必读 steering 文档（先读再动手）
 
 1. `DESIGN.md`（仓库根）——语义表面契约、五主题门禁、滚动/间距/版式规则，是硬约束。
-2. `.commandcode/design/visual-audit.md`——审计与改良提案，含附录 A（档案馆专项）。
-3. `.commandcode/design/brief.md`——产品定位与不可变量。
+2. `docs/archive/developer-history/pre-cleanup-2026-12-11/.commandcode/design/visual-audit.md`——审计与改良提案，含附录 A（档案馆专项）。
+3. `docs/archive/developer-history/pre-cleanup-2026-12-11/.commandcode/design/brief.md`——产品定位与不可变量。
 4. `docs/zh/developer/context-archive-tree-v2-plan.md`——档案馆后端工作流契约。
 5. `AGENTS.md`（仓库根）——维护性红线：新 JSX 文件 600 行硬顶（ESLint 强制）、存量文件
    冻结上限不得上调；组件获得第三种职责必须拆分；提交信息英文 `<type>(<scope>): <subject>`。

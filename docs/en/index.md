@@ -23,12 +23,12 @@ This directory contains all English documentation for the V3 Mod Localization Fa
 - [Documentation Status](../docs_status.md) - Current entry points vs historical records
 - [AI Agent Development Regulations](../agent.md) - Deprecated legacy entry kept for compatibility
 - [Architecture Overview](developer/architecture.md) - System architecture and design
-- [v3.3.0 release preparation](../zh/developer/release-v3.3.0.md) - Bilingual notes, advanced API boundaries and glossary attachments
-- [v3.4.0 candidate and validation](../zh/developer/release-v3.4.0.md) - Runtime-token reordering, command references, Mars project creation and Workshop upload Beta
+- [v3.3.0 release preparation](../archive/developer-history/pre-cleanup-2026-12-11/docs/zh/developer/release-v3.3.0.md) - Bilingual notes, advanced API boundaries and glossary attachments
+- [v3.4.0 candidate and validation](../archive/developer-history/pre-cleanup-2026-12-11/docs/zh/developer/release-v3.4.0.md) - Runtime-token reordering, command references, Mars project creation and Workshop upload Beta
 - [Release Build Script Guide](developer/build-release-script-guide.md) - Tauri installer pipeline and legacy portable ZIP workflow
 - [Feature Flags Guide](../zh/developer/feature_flags.md) - Frontend experimental feature switches
-- [Format Prompt Improvements and Game-Specific Rules](developer/format-prompt-improvements.md) - AI prompt optimization and game-specific format rules
-- [Multi-file Parallel Processing Architecture Description](developer/parallel-processing.md) - Detailed explanation of parallel processing technology
+- [Format Prompt Improvements and Game-Specific Rules](../archive/developer-history/pre-cleanup-2026-12-11/docs/en/developer/format-prompt-improvements.md) - AI prompt optimization and game-specific format rules
+- [Multi-file Parallel Processing Architecture Description](../archive/developer-history/pre-cleanup-2026-12-11/docs/en/developer/parallel-processing.md) - Detailed explanation of parallel processing technology
 
 ## Glossary System
 - [Glossary System Overview](glossary/overview.md) - Complete introduction to the glossary system

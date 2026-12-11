@@ -1,8 +1,8 @@
 # 火星求生独立翻译包：实现与验收记录
 
 核验日期：2026-09-25。此文件是开发验收记录，不进入普通用户答疑语料。
-现行操作指南见 [Surviving Mars 用户指南](../user-guides/surviving-mars.md)，
-Agent 字段契约见 [API 参考](../../../.agents/skills/remis-agent/references/api-workflow.md)。
+现行操作指南见 [Surviving Mars 用户指南](../../../../../../zh/user-guides/surviving-mars.md)，
+Agent 字段契约见 [API 参考](../../../../../../../.agents/skills/remis-agent/references/api-workflow.md)。
 
 ## 实现范围
 

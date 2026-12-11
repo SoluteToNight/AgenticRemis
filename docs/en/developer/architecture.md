@@ -234,6 +234,6 @@ This project, by introducing a new parallel processor architecture, achieves tru
 ---
 
 > 📚 **Related Documentation**:
-> - [Parallel Processing Technology](parallel-processing.md)
+> - [Parallel Processing Technology](../../archive/developer-history/pre-cleanup-2026-12-11/docs/en/developer/parallel-processing.md)
 > - [Historical Implementation Record](../../archive/developer-history/en/parallel_processing_implementation.md)
 > - [Glossary System](../glossary/overview.md)

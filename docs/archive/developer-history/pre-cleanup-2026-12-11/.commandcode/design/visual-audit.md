@@ -114,7 +114,7 @@
 - 若认可此提案，我将按阶段 1 开始执行：先做**主题收敛与清理**（风险最高但收益最大），随后进入 Home 与项目管理的视觉重塑。每阶段结束以五主题截图与对比度测试为交付物。
 - 若你希望先看效果，我也可以先对 **HomePage** 做一个不触及主题覆盖的**局部 `refine`**（版式+间距+层级收敛），作为审美方向的小样供你定调，再铺开系统化改造。
 
-> 提案文件位置：`.commandcode/design/visual-audit.md`；设计上下文：`.commandcode/design/brief.md`。
+> 提案文件位置：`docs/archive/developer-history/pre-cleanup-2026-12-11/.commandcode/design/visual-audit.md`；设计上下文：`docs/archive/developer-history/pre-cleanup-2026-12-11/.commandcode/design/brief.md`。
 
 ---
 

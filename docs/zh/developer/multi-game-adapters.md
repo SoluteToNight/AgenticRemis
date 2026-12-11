@@ -13,7 +13,7 @@
 
 版本号用于说明证据与选择有效目录。Mod 元数据版本变化不会使所有条目重新翻译；已知规则
 不会因为游戏的小版本不同而被整体禁用。具体资料与许可见
-[PZ 证据](multi-game-pz-evidence.md)和 [RimWorld 证据](multi-game-rimworld-evidence.md)。
+[PZ 证据](../../archive/developer-history/pre-cleanup-2026-12-11/docs/zh/developer/multi-game-pz-evidence.md)和 [RimWorld 证据](../../archive/developer-history/pre-cleanup-2026-12-11/docs/zh/developer/multi-game-rimworld-evidence.md)。
 
 ## 同一工作流内的扩展方式
 
@@ -70,7 +70,7 @@ fixture 契约测试。不要给 TaskRunner、项目管理器或模型客户端�
 Workshop 写回、取消/中断终态及切换项目时的恢复隔离。新旧游戏一起跑回归，并执行 Python 架构 guard、
 compileall、前端 test/lint/build 与 locale 编码测试。
 
-2026-09-25 适配器早期阶段验证（保留历史记录；3.2.1 完整发布验证见[发布说明](release-v3.2.1.md)）：
+2026-09-25 适配器早期阶段验证（保留历史记录；3.2.1 完整发布验证见[发布说明](../../archive/developer-history/pre-cleanup-2026-12-11/docs/zh/developer/release-v3.2.1.md)）：
 
 - 后端选定回归：299 passed、3 skipped；随后新增的真实 RimWorld fixture 验证另有 1 passed。
   合计 300 passed、3 skipped。跳过项为当前 Windows 权限无法创建的链接样例；
@@ -172,7 +172,7 @@ API dry-run 仍可读取诊断。输出预览只列出能通过现有 CSV 表结
 ## 本地提交记录
 
 火星独立翻译 Mod 已在后续工作中实现；现行接口、SDK 加载依据和真实项目验收见
-[独立翻译包记录](mars-translation-package-evidence.md)。上方“火星 CSV 的 Agent 适配补充”
+[独立翻译包记录](../../archive/developer-history/pre-cleanup-2026-12-11/docs/zh/developer/mars-translation-package-evidence.md)。上方“火星 CSV 的 Agent 适配补充”
 保留的是当时仅处理 CSV 的阶段性范围，不代表当前功能仍缺少包生成。
 
 - `da262d50` — `feat(localization): add extensible PZ and RimWorld workflows`

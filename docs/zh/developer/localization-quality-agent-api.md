@@ -132,7 +132,7 @@ Responses 远端失败，即便附带可解析 JSON，也不能当作有效审�
 只读呈现工具：`python -m scripts.developer_tools.remis_review_report JOB_ID OUTPUT_DIR --base BACKEND_URL`。
 它从 Agent API 导出报告和原始记录，重建建议文本，生成 Markdown/可搜索 HTML，没有模型调用。
 
-外部字形/用语转换的独立样本对照见[繁化姬试验工具](zhconvert-conversion-trials.md)。
+外部字形/用语转换的独立样本对照见[繁化姬试验工具](../../archive/developer-history/pre-cleanup-2026-12-11/docs/zh/developer/zhconvert-conversion-trials.md)。
 它从 Agent API 读取已冻结参考，单独保留原始转换候选，不写回项目或伪装成模型 job。
 
 ## 分层实现与测试

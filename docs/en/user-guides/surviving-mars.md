@@ -172,7 +172,7 @@ emphasis colors and accented characters. The user subsequently reported that
 German also displayed correctly and that manual publishing updated the same
 Workshop item rather than creating another one. These reports do not establish
 exhaustive UI or save compatibility coverage. See the
-[acceptance record](../../zh/developer/mars-pipeline-acceptance-2026-09-25.md)
+[acceptance record](../../archive/developer-history/pre-cleanup-2026-12-11/docs/zh/developer/mars-pipeline-acceptance-2026-09-25.md)
 for archive scope, checksums, delivery evidence, and remaining validation.
 
 The normal CSV workflow supports initial translation, incremental snapshots/writeback, format validation, and issue export. This new FPK project flow does not yet have a dedicated visual proofreading workspace; targeted Agent reads and saves do not imply that a proofreading UI is available. If there are no usable CSVs, prepare the FPK project before starting the normal translation workflow. Export does not handle fonts, installation, or Workshop publishing. Dynamic scans and delivery previews report `runtime_verified: false`; check language, ModItem references, load order, text coverage, and save behavior in game.

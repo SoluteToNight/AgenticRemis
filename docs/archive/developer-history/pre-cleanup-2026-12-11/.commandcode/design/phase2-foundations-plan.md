@@ -4,8 +4,8 @@
 > `phase1-execution-plan.md`，把设计审计中的“间距/表面/版式基础设施”落成可执行批次，
 > 并以 Home 作为第一个真实页面试点。评审通过前不得开始页面级改造。
 >
-> 计划依据：`DESIGN.md`、`.commandcode/design/brief.md`、
-> `.commandcode/design/visual-audit.md`、Phase 1 的最终 checkout，以及三个独立
+> 计划依据：`DESIGN.md`、`docs/archive/developer-history/pre-cleanup-2026-12-11/.commandcode/design/brief.md`、
+> `docs/archive/developer-history/pre-cleanup-2026-12-11/.commandcode/design/visual-audit.md`、Phase 1 的最终 checkout，以及三个独立
 > `gpt-5.6-luna` 只读审查（token、Home、治理）。
 
 ## 0. 起点、分支与施工纪律

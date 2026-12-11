@@ -12,8 +12,8 @@
 ## 0. 必读 steering 文档（先读再动手）
 
 1. `DESIGN.md`（仓库根）——语义表面契约与视觉可靠性门禁，硬约束。
-2. `.commandcode/design/visual-audit.md`——总审计；本计划落实其**附录 A.3** 的剩余项。
-3. `.commandcode/design/phase1-execution-plan.md`——阶段 1 计划（环境纪律与验收格式沿用）。
+2. `docs/archive/developer-history/pre-cleanup-2026-12-11/.commandcode/design/visual-audit.md`——总审计；本计划落实其**附录 A.3** 的剩余项。
+3. `docs/archive/developer-history/pre-cleanup-2026-12-11/.commandcode/design/phase1-execution-plan.md`——阶段 1 计划（环境纪律与验收格式沿用）。
 4. `docs/zh/developer/context-archive-tree-v2-plan.md`——档案馆后端工作流契约；
    特别遵守"前端审核边界"与"不静默删除 unresolved/reference 记录"。
 5. `AGENTS.md`（仓库根）——600 行/文件硬顶与职责拆分红线；提交信息英文

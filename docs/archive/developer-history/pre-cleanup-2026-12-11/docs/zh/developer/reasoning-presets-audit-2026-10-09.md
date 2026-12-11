@@ -48,7 +48,7 @@ GPT-6 的根因是精确模型 ID 未进入内置能力表：即使用户选择 
 | ModelScope / DeepSeek V4 Flash、Pro | 未获得 hosted 推理端点针对精确 ID 的参数合同；模型权重说明不足以证明 API 接受 effort，保留两个 null | 端点级支持未确认 |
 | Ollama、LM Studio、vLLM、KoboldCpp、Oobabooga、自定义入口 | 模型/端点由用户指定；不推断内置能力，自定义 JSON 沿用原有验证和合并规则 | 本地运行时与自定义端点没有统一模型合同 |
 
-OpenRouter 证据保存为 [过滤后的公开目录快照](reasoning-openrouter-catalog-2026-10-09.json)，仅含相关模型的 ID、reasoning 元数据和支持字段，没有账号信息或密钥。`null` 表示当前未登记经过核验的可调预设，不表示模型不具备推理能力。
+OpenRouter 证据保存为 [过滤后的公开目录快照](../../../../../../zh/developer/reasoning-openrouter-catalog-2026-10-09.json)，仅含相关模型的 ID、reasoning 元数据和支持字段，没有账号信息或密钥。`null` 表示当前未登记经过核验的可调预设，不表示模型不具备推理能力。
 
 ## 代码边界
 

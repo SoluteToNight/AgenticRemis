@@ -117,4 +117,4 @@ One saved entry leaves its file in `proofreading`; it does not establish complet
 review coverage. The replacement milestone adds a separate coverage ledger.
 
 Ruleset `es-v2` also protects literal backslash escape identity and multiplicity.
-Test evidence is tracked in `endless-sky-tm-replacement-progress.md`.
+Test evidence is tracked in `archive/developer-history/pre-cleanup-2026-12-11/docs/endless-sky-tm-replacement-progress.md`.

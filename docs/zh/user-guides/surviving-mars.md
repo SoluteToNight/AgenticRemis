@@ -128,6 +128,6 @@ Agent API 用户可为完整源副本保存项目级本地 Workshop ID：先读�
 
 完整源副本共用稳定 ID、原文回退和语言 CSV；只含文本包使用现有 CSV ID 并依赖原 Mod。运行时覆盖仅供经验证的高级绑定使用。详见[Lua 国际化工作流](../developer/mars-lua-localization-workflow.md)。不依赖原作者接受上游改造。
 
-2026-09-25，用户反馈 Exotic Minerals Expanded 中文源副本已经部署并在游戏中正常使用。后续新增法语、德语并通过静态检查；用户提供的法语 Applications exotiques 科技说明截图进一步确认了该处的语言加载、分段、强调色和重音字符显示。用户随后确认德语查看正常，且绑定发布编号后的手动上传确实更新了同一 Workshop 条目，没有新建条目。这些反馈不等于所有界面或存档兼容性均已验证。归档范围、校验和、交付文件证据及未验证事项见[验收记录](../developer/mars-pipeline-acceptance-2026-09-25.md)。
+2026-09-25，用户反馈 Exotic Minerals Expanded 中文源副本已经部署并在游戏中正常使用。后续新增法语、德语并通过静态检查；用户提供的法语 Applications exotiques 科技说明截图进一步确认了该处的语言加载、分段、强调色和重音字符显示。用户随后确认德语查看正常，且绑定发布编号后的手动上传确实更新了同一 Workshop 条目，没有新建条目。这些反馈不等于所有界面或存档兼容性均已验证。归档范围、校验和、交付文件证据及未验证事项见[验收记录](../../archive/developer-history/pre-cleanup-2026-12-11/docs/zh/developer/mars-pipeline-acceptance-2026-09-25.md)。
 
 普通 CSV 流程继续支持初次翻译、增量快照/写回、格式校验和问题导出。此游戏的新 FPK 项目当前没有专用可视化校对工作区；Agent API 的定点读取/保存不等于已有校对 UI。没有可用 CSV 时应先完成 FPK 准备，不能直接启动普通翻译任务。导出不处理字体、安装部署或 Workshop 发布；动态支持扫描与交付预览都保留 `runtime_verified: false`。安装后请在游戏内检查语言、ModItem 文件引用、加载顺序及动态文本。

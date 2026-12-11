@@ -126,7 +126,7 @@ bound their member/definition pages explicitly; `related_terms_scope` describes
 whether the terms shown belong to the returned member page and host entity.
 
 The implementation checkpoint and test evidence are recorded in
-`endless-sky-tm-replacement-progress.md`. Production cutover and automatic corpus
+`archive/developer-history/pre-cleanup-2026-12-11/docs/endless-sky-tm-replacement-progress.md`. Production cutover and automatic corpus
 rewriting are not authorized by development of this workflow.
 
 Current coverage, source-bound archiving, issue decisions and reviewed examples

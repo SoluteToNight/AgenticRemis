@@ -3,7 +3,7 @@
 > `status: historical` · `copilot_scope: excluded` · 2026-09-29 标记。
 > 本文保留 2026-09-11/12 的早期阶段记录，已被
 > [正式 v3.2.1 发布](https://github.com/Drlinglong/Remis/releases/tag/v3.2.1)和
-> [当前火星求生指南](../user-guides/surviving-mars.md)替代。
+> [当前火星求生指南](../../../../../../zh/user-guides/surviving-mars.md)替代。
 > 下文“未发布”“不自动解包”等陈述只描述当时状态，不是当前操作限制。
 > 当前 Remis 可用内置 FPK 工具隔离解包；Mod Editor 仍用于最终打包/上传。
 
@@ -58,4 +58,4 @@
 
 本次不自动处理 `ModItem` 的 Lua 配置、字体、游戏内 Mod 启用、Mod 发布或 Steam Workshop 上传。用户仍需按 Mod 自身的 `Filename` 和 `Language` 设置准备 Mod，并在游戏中启用和验收。Remis 的格式检查或本地冒烟通过，不等于已经完成游戏内加载验收。
 
-【历史限制，已被内置 FPK 准备流程替代】在此早期阶段，Steam Workshop 与 `PdxMods` 缓存中的 `ModContent.fpk` 尚不属于当时 CSV 适配器的直接输入，需要先通过官方 Mod Editor 解包。当时 Remis 尚无自动解包能力；当前操作请使用[火星求生指南](../user-guides/surviving-mars.md)中的隔离准备流程。最终打包与发布仍由官方 Mod Editor 完成。
+【历史限制，已被内置 FPK 准备流程替代】在此早期阶段，Steam Workshop 与 `PdxMods` 缓存中的 `ModContent.fpk` 尚不属于当时 CSV 适配器的直接输入，需要先通过官方 Mod Editor 解包。当时 Remis 尚无自动解包能力；当前操作请使用[火星求生指南](../../../../../../zh/user-guides/surviving-mars.md)中的隔离准备流程。最终打包与发布仍由官方 Mod Editor 完成。

@@ -54,7 +54,7 @@
 手动完成。[查看火星求生指南](zh/user-guides/surviving-mars.md)。
 
 环世界与僵尸毁灭工程适配器标为 **Preview**，生成包尚未经过游戏内验证；现有 P 社游戏流程仍然保留。游戏状态不代表完整覆盖所有 Mod。
-[更新说明](zh/developer/release-v3.2.1.md) ·
+[更新说明](archive/developer-history/pre-cleanup-2026-12-11/docs/zh/developer/release-v3.2.1.md) ·
 [独立 FPK 解包工具](https://github.com/Drlinglong/remis-fpk)。
 
 

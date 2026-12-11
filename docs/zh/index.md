@@ -19,7 +19,7 @@
 - [术语表开发契约](developer/glossary-contract.md) - 装载优先级、数据写入与当前差距
 - [Model Arena 产品意图](product-intent-model-arena.md) - 小样比较、人工决定与禁止副作用
 - [Model Arena 开发契约](developer/model-arena-contract.md) - 抽样、匿名投票、历史与导出边界
-- [Issue #198 档案上下文 A/B 评测](developer/remis-archive-ab-benchmark.md) - 整链/完整 reference 批次、盲评、成本和 developer-only 抽检
+- [Issue #198 档案上下文 A/B 评测](../archive/developer-history/pre-cleanup-2026-12-11/docs/zh/developer/remis-archive-ab-benchmark.md) - 整链/完整 reference 批次、盲评、成本和 developer-only 抽检
 - [Task Center 产品意图](product-intent-task-center.md) - 任务收件箱、结果找回与主页边界
 - [Task Center 开发契约](developer/task-center-contract.md) - 状态、持久化、已处理语义与 Agent 读取边界
 - [官方参考语料库产品意图](product-intent-reference-library.md) - 官方译文复用、维护交互与禁止副作用
@@ -77,25 +77,25 @@
 - [Remis 小助手用户指南](user-guides/remis-assistant.md) - 在同一聊天框问问题、批准计划和检查结果
 - [Copilot 与 Agent 双层语料边界](copilot/rag-corpus-boundary.md) - 两层索引白名单、优先级与排除项
 - [Agent 操作说明书](copilot/agent-operations.md) - 可提议操作、禁止改源码、引导 GitHub 反馈
-- [3.2.0 发布冒烟与风险清单](developer/release-v3.2.0-smoke-test.md) - 发版前验证、失败定位与已知边界
+- [3.2.0 发布冒烟与风险清单](../archive/developer-history/pre-cleanup-2026-12-11/docs/zh/developer/release-v3.2.0-smoke-test.md) - 发版前验证、失败定位与已知边界
 
 ## 开发者文档
-- [v3.2.2 发布准备与验证](developer/release-v3.2.2.md) - bugfix、QoL、火星工作流与候选安装包验证
+- [v3.2.2 发布准备与验证](../archive/developer-history/pre-cleanup-2026-12-11/docs/zh/developer/release-v3.2.2.md) - bugfix、QoL、火星工作流与候选安装包验证
 - [深空当铺 Mod 本地化适配调查](developer/probably-stolen-adapter-research.md) - 2026-09-29 格式证据、交付限制与实施准备；尚未适配
 - [文档状态说明](../docs_status.md) - 当前文档入口与历史记录说明
 - [AI 智能体开发规章](../agent.md) - 已降级的兼容入口；当前规则以根目录 `AGENTS.md` 为准
 - [架构概述](developer/architecture.md) - 系统架构和设计
 - [RAG 架构与模型选型](technical/rag-design.md) - 本地/云端双轨制 RAG 设计与模型选型方案（工程选型，非用户语料）
 - [重构决策指南](developer/refactor_decision_guide.md) - 什么时候该补丁，什么时候该重构
-- [v3.3.0 发布准备](developer/release-v3.3.0.md) - 修复、高级 Agent API、实验功能边界与词典附件
-- [v3.4.0 候选与验证](developer/release-v3.4.0.md) - token 换序修复、命令参考、火星项目创建与工坊上传测试功能
+- [v3.3.0 发布准备](../archive/developer-history/pre-cleanup-2026-12-11/docs/zh/developer/release-v3.3.0.md) - 修复、高级 Agent API、实验功能边界与词典附件
+- [v3.4.0 候选与验证](../archive/developer-history/pre-cleanup-2026-12-11/docs/zh/developer/release-v3.4.0.md) - token 换序修复、命令参考、火星项目创建与工坊上传测试功能
 - [发布构建脚本指南](developer/build-release-script-guide.md) - Tauri 安装包流水线与历史便携 ZIP 流程
 - [Feature Flags 说明](developer/feature_flags.md) - 前端实验功能开关
 - [动态标签验证器与工具](developer/dynamic_tag_validator_and_tools.md) - 当前验证器相关说明
 - [Victoria 3 国家形容词语义上下文](developer/vic3-country-adjective-context.md) - Issue #207 生产 MVP、版本化资源与维护门禁
-- [Key context 因子实验](developer/key-context-factorial-benchmark.md) - 试验组、fixture、成本估算与质量评审方法
-- [多文件并行处理架构说明](developer/parallel-processing.md) - 并行处理技术详解
-- [Context Archive Demo 金标评分](developer/context-archive-demo-benchmark.md) - 一条命令复跑视界信号与毒圣骑士评分
+- [Key context 因子实验](../archive/developer-history/pre-cleanup-2026-12-11/docs/zh/developer/key-context-factorial-benchmark.md) - 试验组、fixture、成本估算与质量评审方法
+- [多文件并行处理架构说明](../archive/developer-history/pre-cleanup-2026-12-11/docs/zh/developer/parallel-processing.md) - 并行处理技术详解
+- [Context Archive Demo 金标评分](../archive/developer-history/pre-cleanup-2026-12-11/docs/zh/developer/context-archive-demo-benchmark.md) - 一条命令复跑视界信号与毒圣骑士评分
 - [Workshop 描述生成器指南](developer/workshop_description_generator_guide.md) - 工具说明
 - [Steam 工坊与发布素材](user-guides/steam-workshop.md) - 工作区、素材版本、开发版 SDK 准备与私密上传引导
 - [Steam 工坊开发契约](developer/steam-workshop-contract.md) - 发布工作区、资产版本与开发版上传契约

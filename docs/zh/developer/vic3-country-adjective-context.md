@@ -2,7 +2,7 @@
 
 本文记录 Issue [#207](https://github.com/Drlinglong/Remis/issues/207) 引入的生产级 MVP：Remis 在不把完整 localization key 交给模型的前提下，为 Victoria 3 官方国家的 `TAG_ADJ` 定义和引用补充最小、可验证的语义上下文。
 
-这是一份生产行为与维护契约。实验组、夹具、成本估算和历史结果见 [Key context 因子实验](key-context-factorial-benchmark.md)。
+这是一份生产行为与维护契约。实验组、夹具、成本估算和历史结果见 [Key context 因子实验](../../archive/developer-history/pre-cleanup-2026-12-11/docs/zh/developer/key-context-factorial-benchmark.md)。
 
 ## 状态与范围
 

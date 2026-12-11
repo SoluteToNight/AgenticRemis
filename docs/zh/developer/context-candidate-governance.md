@@ -83,4 +83,4 @@ The Horizon Signal  ┴→ entity:horizon signal
 6. 人工 tier/eligibility override 在工作流和 UI 中保持一致。
 
 视界信号与毒圣骑士的冻结回归口径、身份门禁和单命令用法见
-[Context Archive Demo 金标评分](context-archive-demo-benchmark.md)。
+[Context Archive Demo 金标评分](../../archive/developer-history/pre-cleanup-2026-12-11/docs/zh/developer/context-archive-demo-benchmark.md)。

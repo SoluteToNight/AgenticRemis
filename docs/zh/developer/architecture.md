@@ -139,5 +139,5 @@
 
 > 📚 **关联文档**:
 > - [RAG 架构与模型选型](../technical/rag-design.md)
-> - [并行处理技术详解](parallel-processing.md)
+> - [并行处理技术详解](../../archive/developer-history/pre-cleanup-2026-12-11/docs/zh/developer/parallel-processing.md)
 > - [重构决策指南](refactor_decision_guide.md)

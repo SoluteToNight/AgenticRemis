@@ -154,4 +154,4 @@ Stage 2 的停止条件不是得到一个“永远最强模型”，而是得到
 
 后续最自然的产品化方向是匿名 A/B 翻译竞技场：Remis 从用户请求中挑选一到数段高复杂度文本，调用两个或多个候选配方并排展示，让用户选择偏好。它既能低成本预览效果，也能逐步积累真实偏好信号。
 
-首轮四个本地模型的实测结果见：[本地模型翻译质量基准报告（2026-07-15）](translation_quality_benchmark_report_2026-07-15.md)。
+首轮四个本地模型的实测结果见：[本地模型翻译质量基准报告（2026-07-15）](../../archive/developer-history/pre-cleanup-2026-12-11/docs/zh/developer/translation_quality_benchmark_report_2026-07-15.md)。

@@ -27,9 +27,9 @@ Qwen 官方明确托管调用 ID 为 `qwen3.8-flash`，深度思考指南将其�
 
 DeepSeek 2026-09-10 日志确认旧 Flash ID 是临时路由，正式 ID 为 `deepseek-flash`；同页确认 V4 Pro 继续提供 API。Flash 更新为当前合同：minimal/low → low，medium/high/xhigh → high，max → max，均带 `thinking.type: enabled`。V4 Pro 的既有映射保留，没有用新 Flash 参数覆盖它。DeepSeek handler 的兜底 ID 也同步更新。[更新日志](https://api-docs.deepseek.com/updates/)、[当前思考参数](https://api-docs.deepseek.com/guides/thinking_mode/)
 
-ModelScope 在本次公开 `GET /v1/models` 中返回 35 个模型，两个新 ID 均实际存在。模型详情页元数据的 `SupportApiInference` 为 false，与推理目录不一致，因此以当前推理端点目录作为 ID 的直接证据。目录没有列出可调 effort 合同，两个 reasoning 项继续为 null，保留自定义 JSON 能力；未执行生成验收。[推理目录](https://api-inference.modelscope.cn/v1/models)、[本地过滤证据](modelscope-catalog-2026-10-09.json)
+ModelScope 在本次公开 `GET /v1/models` 中返回 35 个模型，两个新 ID 均实际存在。模型详情页元数据的 `SupportApiInference` 为 false，与推理目录不一致，因此以当前推理端点目录作为 ID 的直接证据。目录没有列出可调 effort 合同，两个 reasoning 项继续为 null，保留自定义 JSON 能力；未执行生成验收。[推理目录](https://api-inference.modelscope.cn/v1/models)、[本地过滤证据](../../../../../../zh/developer/modelscope-catalog-2026-10-09.json)
 
-NVIDIA 的 hosted infer 参考明确给出 `https://integrate.api.nvidia.com/v1/chat/completions` 和精确默认 ID `deepseek-ai/deepseek-v4.1-flash`。公开目录本次返回 80 个 ID，新 ID 存在，三个旧 ID 均缺席。infer 页未列 `reasoning_effort`，新 ID 不能继承旧 V4 的 none/high/max 字符串合同；设为 null，待取得该端点的具体参数证据再注册。模型卡的推理能力不等同于 hosted API 接受某个字段或取值。[Hosted infer](https://docs.api.nvidia.com/nim/reference/nvidia-deepseek-v4_1-flash-infer)、[过滤目录证据](nvidia-catalog-2026-10-09.json)
+NVIDIA 的 hosted infer 参考明确给出 `https://integrate.api.nvidia.com/v1/chat/completions` 和精确默认 ID `deepseek-ai/deepseek-v4.1-flash`。公开目录本次返回 80 个 ID，新 ID 存在，三个旧 ID 均缺席。infer 页未列 `reasoning_effort`，新 ID 不能继承旧 V4 的 none/high/max 字符串合同；设为 null，待取得该端点的具体参数证据再注册。模型卡的推理能力不等同于 hosted API 接受某个字段或取值。[Hosted infer](https://docs.api.nvidia.com/nim/reference/nvidia-deepseek-v4_1-flash-infer)、[过滤目录证据](../../../../../../zh/developer/nvidia-catalog-2026-10-09.json)
 
 本次只读取公开目录与官方文档，没有鉴权推理、质量评测或账号权限验收。NVIDIA 未鉴权目录探测的结果记录在验证结论中。
 
